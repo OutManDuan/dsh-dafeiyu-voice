@@ -91,6 +91,12 @@
 - **WPF 播放**：`desktop_pet.ps1` 的 `Load-PetAnimations` 读 manifest，把每条帧条用 `CroppedBitmap` 切成 144 px 帧；50 ms 的动画计时器按 12 fps 推进帧，状态切换时重置到第 0 帧；不再使用上一版的静态 `character.png` 与平移/旋转叠加。日志显示 `animations loaded: error, idle, paused, replying, starting, waiting, working (frames=60, fps=12)`。
 - **预览验收**：独立 mock 状态依次切 7 个状态并截图到 `_pet_preview6`，确认画面分别为呼吸、张望、问号、爱心跃动、伸懒腰、红叉叹气、打盹，均透明无白底；同一 idle 状态间隔 250 ms 的两张截图哈希不同（`2406CA…` vs `E8FB24…`），证明帧动画在推进。重拼 `docs/pet-states-preview.png`（7 状态 + 说明卡）。文本/逻辑测试不影响；Node 93/93 通过（版本号更新到 0.5.0）。
 
+### 6.5 状态胶囊清晰度、大小与位置微调（0.5.1，22:00–22:10）
+
+- **字不清晰的原因**：旧版是 8.5 号、半透明白字放在彩色胶囊上，而且透明分层窗口里的文字走灰阶抗锯齿；在 196 px 窗口里看起来发虚。改为 **白底 `#F9FBFF` + 深海军蓝粗体字**（`#142645` / `#24395E`）：最终主标题 13、说明 9.5，两个都 Bold；加 `UseLayoutRounding`、`SnapsToDevicePixels`、`TextOptions.TextFormattingMode=Display`。状态色只用于 1 px 描边和光晕，不再牺牲文字对比度；100% 截图查看主副标题清晰可读。
+- **大小/位置反馈迭代**：第一版放大到 220×136、胶囊约 160×63，用户说「提示框太大」；缩到窗口 196×128、胶囊 146×44，用户说「挡的有点太多」；窗口加高到 196×140，重叠约 31/118 px，用户说「框可以再小一点」；最终去掉胶囊里的圆点、收紧 Padding 为 `8,2,8,3`、圆角 12、边框 1 px、字号 13 / 9.5，得到约 **126×39 px** 的小胶囊，窗口加高到 **196×136**、胶囊底边距 4 px，向上只遮住人物下约 **30 / 118 px（25.4%，约四分之一）**。角色仍为 118 DIP，待机/等待/工作/回复/启动/出错/暂停 7 段 12 fps 透明动画及拖动/右键复位不变。
+- `_pet_preview7/8/9/10/11/12` 逐次截图对比（白底胶囊 bbox 实测：146×44 → 126×39，重叠 41 → 31 → 30 px）；最终以 `_pet_preview12` 重拼 `docs/pet-states-preview.png`。Node 93/93 通过（版本 0.5.1）；音频/helper 逻辑未改，沿用 30/30 结果。
+
 ## 7. 安装/启用状态
 
 - 本地以目录 bundle 方式安装到 DSH profile `desktop`，`plugin_manager install_bundle` 返回 `application: applied`、无 warnings；重新启用后 helper 以基础 Python 启动、`ready: true`、状态 `listening`。

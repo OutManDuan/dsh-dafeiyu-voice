@@ -4,7 +4,7 @@
   <p>给 DeepSeek Harness Desktop 装上一双会听话的耳朵和一个桌面小人：离线唤醒、连续对话、<code>over</code> 结束发言，<strong>详细回答完整显示，语音只读一两句摘要</strong>；桌面上的小人一眼告诉你它在待命、等待、工作还是回复中。</p>
 </div>
 
-![version](https://img.shields.io/badge/version-0.5.0-22b8cf) ![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.2-0ea5e9) ![platform](https://img.shields.io/badge/platform-Windows%20x64-475569) ![license](https://img.shields.io/badge/license-MIT-22c55e)
+![version](https://img.shields.io/badge/version-0.5.1-22b8cf) ![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.2-0ea5e9) ![platform](https://img.shields.io/badge/platform-Windows%20x64-475569) ![license](https://img.shields.io/badge/license-MIT-22c55e)
 
 > 当前仓库验证环境：Windows + DeepSeek Harness Desktop `0.3.0-rc.2`（profile `desktop`）。Linux 目前不在支持范围内。
 
@@ -34,7 +34,7 @@
 - **「退下吧」是随时生效的打断词**：不管它正在等你说话、正在思考生成，还是已经在朗读回复，只要听到「退下吧」三个字就立刻停止等待/朗读、本地播放退下提示音并回到只响应「大肥鱼」的待命状态；不把这句话交给模型，不需要说 `over`。静默超时也会自动退下。
 - **完整回答留在会话里**：详细回答按原始 Markdown 保存在专用的「大肥鱼 · 语音助手」会话中，标题、列表、表格、代码块都不会被删减。语音只朗读开头 **1–2 句、默认 ≤120 字符** 的摘要。
 - **三层朗读回退**：简洁模式用 DSH `textToSpeech` 朗读摘要；失败时回退到本机 Windows SAPI。把 `conciseReplies` 设为 `false` 可以恢复「读全文」的 `readAloud → textToSpeech → SAPI` 链。
-- **桌面小人实时状态**：右下角常驻一个透明置顶的 Q 版小人，使用 **DeepSeek 鲸鱼娘「蓝毛小女仆」透明动画系列**（`dsh-pet` / `aboutme-pets`，同一角色，不重画、无白底白边）：待机呼吸、东张西望、思考冒泡、开心跃动、伸懒腰、叹气冒汗、打盹 **7 个状态各播一段透明小动画**，跟着 `runtime/status.json` 切换；只保留**底部一条状态胶囊**（没有上方气泡），窗口约 196×172、角色约 118 DIP（约为上一版一半），配不同颜色光晕；可拖动并记住位置。
+- **桌面小人实时状态**：右下角常驻一个透明置顶的 Q 版小人，使用 **DeepSeek 鲸鱼娘「蓝毛小女仆」透明动画系列**（`dsh-pet` / `aboutme-pets`，同一角色，不重画、无白底白边）：待机呼吸、东张西望、思考冒泡、开心跃动、伸懒腰、叹气冒汗、打盹 **7 个状态各播一段透明小动画**，跟着 `runtime/status.json` 切换；只保留**一条白底深色粗体小状态胶囊**（没有上方气泡、没有圆点），向上悬浮只盖住人物下约四分之一，窗口 196×136、角色约 118 DIP，配不同颜色光晕；可拖动并记住位置。
 - **可诊断**：提示音、状态文件、事件记录、桥接日志、手动发音脚本与在线/离线测试都随项目提供。
 
 更完整的使用说明和配置解释见 [docs/DETAIL.zh.md](docs/DETAIL.zh.md)（英文：[docs/DETAIL.md](docs/DETAIL.md)）。
@@ -82,7 +82,7 @@
 
 ![桌面小人状态预览：待命中、等待中、工作中、回复中、启动中、出错了、已暂停](docs/pet-states-preview.png)
 
-桌面上显示 **DeepSeek 鲸鱼娘「蓝毛小女仆」透明动画差分**——同一角色的 7 段透明小动画，不再重画角色，也不用再抠白底/白边。素材来自 [`PC2005-cloud/dsh-pet`](https://github.com/PC2005-cloud/dsh-pet) 的「蓝毛小女仆」动画，经 [`hunmer/aboutme-pets`](https://github.com/hunmer/aboutme-pets) 转成透明 WebP 精灵表：待机呼吸、东张西望、思考冒泡、开心跃动、伸懒腰、垂头叹气冒汗、原地小憩。原图自带透明通道，在深色桌面上没有白边。窗口透明、无边框、**不抢焦点、始终置顶、不显示在任务栏**，默认停在主屏右下角（系统工作区上方）。**只保留底部一条状态胶囊**（主标题 + 一行说明），移除了上方气泡；角色显示约 118 DIP，整体窗口 196×172（原 264×338 的约六成宽、一半高）：
+桌面上显示 **DeepSeek 鲸鱼娘「蓝毛小女仆」透明动画差分**——同一角色的 7 段透明小动画，不再重画角色，也不用再抠白底/白边。素材来自 [`PC2005-cloud/dsh-pet`](https://github.com/PC2005-cloud/dsh-pet) 的「蓝毛小女仆」动画，经 [`hunmer/aboutme-pets`](https://github.com/hunmer/aboutme-pets) 转成透明 WebP 精灵表：待机呼吸、东张西望、思考冒泡、开心跃动、伸懒腰、垂头叹气冒汗、原地小憩。原图自带透明通道，在深色桌面上没有白边。窗口透明、无边框、**不抢焦点、始终置顶、不显示在任务栏**，默认停在主屏右下角（系统工作区上方）。**只保留一条小号状态胶囊**：白底、深色粗体字（主标题 13 / 说明 9.5，清晰抗模糊）、状态色描边；去掉圆点以减宽，胶囊约 126×39（随文字自适应），向上悬浮只盖住人物下约四分之一（实测 30/118 px，约 25%），窗口 196×136，角色约 118 DIP：
 
 | 小人状态 | 什么时候出现 | 画面 | 状态条文字 |
 | --- | --- | --- | --- |
@@ -97,7 +97,7 @@
 工作原理：
 
 - 插件侧的 `lib/desktop-pet.js` 在启用时启动 `pet/desktop_pet.ps1`（Windows PowerShell 5.1 + WPF，**不需要额外安装依赖**），插件停用/退出时自动关闭小人。传入 `-ParentPid`，即使宿主异常退出，小人约 1 秒内也会自行关闭，不留孤儿窗口。
-- 小人每 120 ms 读取 `runtime/status.json`；状态变化时切换对应的透明动画、光晕与**唯一一条底部状态胶囊**的配色。动画由 12 fps 的透明帧序列驱动：待机、等待、工作、回复、启动、暂停各 60 帧（5 秒循环），出错 30 帧（2.5 秒循环）；不再额外叠加摆动，也不再显示上方气泡。
+- 小人每 120 ms 读取 `runtime/status.json`；状态变化时切换对应的透明动画、光晕与**唯一一条悬浮状态胶囊**的描边配色（正文始终深色粗体，保证可读）。动画由 12 fps 的透明帧序列驱动：待机、等待、工作、回复、启动、暂停各 60 帧（5 秒循环），出错 30 帧（2.5 秒循环）；不再额外叠加摆动，也不再显示上方气泡。
 - `state=speaking` 由插件在收到最终 `assistant/message`、开始合成/播放回复时显式写入，因此「工作中 → 回复中 → 等待中」不会混在一起。
 - **拖动移动**：按住小人（或状态胶囊）拖到任意位置，松手后位置保存到 `runtime/pet-position.json`，下次启用恢复。**右键 →「回到右下角」** 可复位。
 - 诊断：`runtime/pet.log` 记录小人启动、状态切换与动画加载；`desktopPet: false` 可完全关闭。动画处理脚本为 `tools/make_pet_animations.py`：从 `pet/assets/sheets/*.webp`（7 张上游透明精灵表）抽帧、统一裁切并缩放为 144 px 透明帧，生成 `pet/assets/states/*.png` 横向序列和 `states/manifest.json`，不改画角色。素材来源、作者署名与授权说明见 [`pet/assets/sheets/README.md`](pet/assets/sheets/README.md)。
@@ -298,7 +298,7 @@ node --test tests/plugin/*.test.mjs
 - 一句式唤醒 `wake(one_shot)`、连续对话 `wake(session)` + `followup`、不带 `over` 保留、补说 `over` 提交、`退下吧` 本地退下、静默 `idle_timeout`、空 `over` 重提示；
 - 真实语音提问「请给我一份杭州两日游攻略，over。」：模型按提示先写摘要再展开，**会话保留完整 4,142 字符回答**，实际只通过 `textToSpeech` 朗读 **78 字符**的摘要（`runtime/status.json` 的 `lastReply` / `lastSpokenText` / `lastSpeakEngine` 可核对），播完后自动回到连续对话；
 - 插件提示段注册/注销、三组提示音、KWS 回退容错、完整朗读回退链与 SAPI 备选均有测试覆盖；
-- 桌面小人（0.5.0 实机）：改用 DeepSeek 鲸鱼娘「蓝毛小女仆」的 7 段**透明动画差分**（待机呼吸、东张西望、思考冒泡、开心跃动、伸懒腰、叹气冒汗、打盹）；截图确认待命中/等待中/工作中/回复中/启动中/出错了/已暂停七态画面不同且动画帧在 12 fps 切换，深色桌面上无白底白边；仍只保留底部一条状态胶囊，窗口 196×172，角色约 118 DIP；
+- 桌面小人（0.5.1 实机）：DeepSeek 鲸鱼娘「蓝毛小女仆」的 7 段**透明动画差分**（待机呼吸、东张西望、思考冒泡、开心跃动、伸懒腰、叹气冒汗、打盹）；截图确认待命中/等待中/工作中/回复中/启动中/出错了/已暂停七态画面不同且动画帧在 12 fps 切换，深色桌面上无白底白边；唯一一条白底深色粗体状态胶囊约 126×39，向上悬浮只盖住人物下约 1/4，窗口 196×136，角色约 118 DIP；
 - **“退下吧”全局打断（0.4.0 实机）**：在 DSH 正在生成 500 字短文时播放“退下吧。”→ `query/dismissed` + `sleep(dismissed)`，状态立即回 `listening`，没有等待回复、没有朗读，桌面小人回到“待命中”；在回复已进入 `state=speaking`、正在合成朗读 407 字介绍时播放“退下吧。”→ 同样立即取消，`lastSpokenAt` 保持为空（未完成朗读），没有报错。真实回环中正在播报 5 秒音频时也被打断，约 2.3 秒（含测试语音本身 1.4 秒）收到 `sleep(dismissed)`；
 - 2026-12-17 21:01–21:03 最终重跑：Node 93/93、音频 30/30、`SUITE_EXIT=0`（详见 [docs/VERIFICATION.zh.md](docs/VERIFICATION.zh.md)）。
 
