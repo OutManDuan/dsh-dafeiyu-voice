@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "大肥鱼语音唤醒",
+    "description": "在 DSH Desktop 运行时喊“大肥鱼”开启对话，以 over 结束每段话；详细回答原样显示，只为你朗读一两句摘要；说“退下吧”结束对话。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

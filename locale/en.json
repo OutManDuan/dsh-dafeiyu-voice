@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Dafeiyu voice wake word",
+    "description": "While DSH Desktop is running, say “大肥鱼” to start a dialogue and end each utterance with over; the full answer stays on screen while only a one- or two-sentence summary is spoken. Say “退下吧” to dismiss it.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,4 @@
+- insert:
+    - id: dafeiyu-voice
+      name: '@local/dsh-dafeiyu-voice'
+      config: {}
