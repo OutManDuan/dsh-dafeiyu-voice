@@ -8,12 +8,12 @@ A Host-only local voice wake-word bundle for DeepSeek Harness (DSH) Desktop. Say
 - **End each utterance with over**: After waking, you can speak several utterances. Each one ends with over or OVER; the question is sent only after that terminator is heard. Nothing is submitted without over.
 - **Continuous dialogue**: After a reply has been played, simply say the next utterance (ending with over) — no need to repeat “大肥鱼”.
 - **One-step option**: You can also wake and ask in one sentence, e.g. “大肥鱼, what is the weather today, over.”
-- **Dismiss with “退下吧”**: While the dialogue is active, say “退下吧” (with or without over, optionally prefixed by “大肥鱼”). After a low confirmation tone, the dialogue ends; only a new “大肥鱼” starts it again.
+- **“退下吧” interrupts anything**: Whether the assistant is waiting for you, DSH is generating a reply, or the reply is already being synthesized or spoken, saying “退下吧” immediately stops the wait/playback, plays the low tone and returns to wake-word-only standby. No over is needed; only a new “大肥鱼” starts a dialogue again.
 - **Automatic dismissal**: About 30 seconds without new speech also ends the dialogue and returns to wake-word-only standby (configurable).
 - **Short voice, full text**: The detailed reply stays untouched in the session transcript (Markdown, lists, tables, and code are preserved); the voice reads only the first **one or two summary sentences**, at most about 120 characters by default. Every reply leads with a self-contained summary paragraph, then expands into the details.
 - **Dedicated voice session**: Questions go to the DSH session “大肥鱼 · 语音助手”, created or reused automatically by default. An existing session can be selected instead.
 - **Spoken replies**: By default only the first 1–2 summary sentences are read, via DSH `textToSpeech`; if unavailable, Windows Chinese SAPI is used. With `conciseReplies: false`, the full-read chain `readAloud → textToSpeech → SAPI` is used again.
-- **Desktop mascot**: A chibi blue-haired maid drawn from the user-supplied reference shows the phase at a glance: idle (待命中), waiting (等待中), working (工作中), replying (回复中), starting, error, or paused. It is draggable, remembers its position, and has a right-click reset to the bottom-right corner.
+- **Desktop mascot**: Displays the user-supplied blue-haired maid reference image itself (white background removed, not redrawn) and shows the phase at a glance: idle (待命中), waiting (等待中), working (工作中), replying (回复中), starting, error, or paused. State is conveyed by a colored halo, bubble, breathing/wiggle and speaking bars. It is draggable, remembers its position, and has a right-click reset to the bottom-right corner.
 - **Local recognition**: Wake-word detection and SenseVoice transcription run offline on this machine.
 - **Follows DSH**: Listening stops when the plugin is disabled or DSH exits; the bundle does not run as a separate persistent service.
 
@@ -45,17 +45,17 @@ Rules:
 - **Only the short summary is spoken**: The full detailed answer is displayed in the “大肥鱼 · 语音助手” session; audio reads just the first 1–2 sentence paragraph (at most about 120 characters by default). Read the session text for the complete answer.
 - **Only a trailing over counts** (case-insensitive). If you say “大肥鱼，今天天气怎么样。” without over, nothing is submitted; the content is kept in the current dialogue, and saying “over” submits it.
 - **Pauses are allowed**, but about 30 seconds without new speech dismisses the dialogue automatically. A single utterance may accumulate up to 45 seconds; exceeding that prompts you to repeat it.
-- **“退下吧” must be the complete command**: e.g. “退下吧”, “退下吧，over”, or “大肥鱼，退下吧”. It is a local command, not a question, and is not sent to the assistant. After dismissal, only “大肥鱼” wakes the assistant again.
-- **One question at a time**: The microphone is paused during processing and playback. Wait for the reply to finish before speaking the next utterance.
+- **“退下吧” interrupts at any time**: Say it while waiting, while DSH is generating the reply, or while the reply is being synthesized/spoken — no over is needed and no need to wait for the reply to finish. Hearing those three characters anywhere in an utterance immediately cancels the request/playback and dismisses; the one exception is a reply whose own spoken text contains “退下吧”, where keyword hits are ignored for that playback to avoid self-echo. After dismissal, only “大肥鱼” wakes the assistant again.
+- **One question at a time**: Ordinary microphone capture is paused during processing and playback. Say “退下吧” at any time to abort.
 
 ### Desktop mascot
 
 When the plugin is enabled, a small mascot appears at the bottom-right of the primary screen (enabled by default):
 
-- **待命中 / Idle** (closed eyes, `Zzz…`): not working, only waiting for the wake phrase — `state=listening`.
-- **等待中 / Waiting** (hand by the ear): the dialogue is awake and listening for your utterance / trailing `over` — `state=active`.
-- **工作中 / Working** (holding a little glowing laptop): the question is submitted and DSH is generating the reply — `state=processing`.
-- **回复中 / Replying** (happy talking frames, waving hand, music note): the reply is being synthesized/spoken — `state=speaking`.
+- **待命中 / Idle** (blue-grey halo + `待命中…`): not working, only waiting for the wake phrase — `state=listening`.
+- **等待中 / Waiting** (cyan halo + `我在听～`): the dialogue is awake and listening for your utterance / trailing `over` — `state=active`.
+- **工作中 / Working** (amber halo + `让我想想…`): the question is submitted and DSH is generating the reply — `state=processing`.
+- **回复中 / Replying** (green halo + `♪ 正在说～` + animated speaking bars + light wiggle): the reply is being synthesized/spoken — `state=speaking`.
 - Other phases: `starting` → 启动中, `fatal` → 出错了, `stopped`/`muted` → 已暂停.
 - Drag the mascot to move it; the position is saved in `runtime/pet-position.json`. Right-click it →「回到右下角」to reset. Set `desktopPet: false` to hide it; it closes automatically when the plugin is disabled. State changes are logged in `runtime/pet.log`.
 
@@ -89,7 +89,7 @@ By default, listening is enabled, the wake phrase is “大肥鱼”, the sessio
 - **Recognition stays on this machine**: Wake-word detection, over/“退下吧” checks, and transcription use the bundled local models (about 233 MB total, under `models/`). Runtime dependencies live in `.venv/`.
 - **No audio upload**: The plugin does not upload microphone audio to third parties. The local models only pass recognized text to the DSH session on this machine. How that session then reaches a model depends on the existing DSH configuration and account state. If DSH read-aloud uses cloud synthesis under its own settings, it handles the reply text to be spoken, not microphone recordings; the Windows SAPI fallback synthesizes locally.
 - **Runtime resources**: Models are loaded, the microphone is listened to, and the output device is used only while DSH Desktop is running and the plugin is enabled.
-- **Desktop mascot**: Runs locally in Windows PowerShell 5.1 + WPF. It only reads `runtime/status.json`; it does not access the network, screen contents, or keyboard input. Its sprites are original procedural drawings.
+- **Desktop mascot**: Runs locally in Windows PowerShell 5.1 + WPF. It only reads `runtime/status.json`; it does not access the network, screen contents, or keyboard input. The picture is the user-supplied reference with its white background removed; the character is not redrawn.
 - **Session history**: Questions submitted with over and final replies appear as ordinary content in “大肥鱼 · 语音助手”; draft utterances without over and dismiss commands are not sent to the assistant.
 
 ## Known limitations
@@ -97,7 +97,7 @@ By default, listening is enabled, the wake phrase is “大肥鱼”, the sessio
 - **DSH must stay running**: Listening happens only while DSH Desktop is open and the plugin is enabled. It stops when DSH exits.
 - **Microphone and permission required**: A working input device and Windows microphone access are required; playback also needs a working output device. If another program holds the microphone exclusively, capture may be unavailable.
 - **First load takes time**: Initial model loading takes roughly 3–10 seconds, so speech may not be handled before the helper is ready.
-- **Recognition has limits**: The terminator “over” is an English word; accent, background noise, microphone quality, and enunciation matter. If over is never recognized, the dialogue waits or eventually times out. Say it clearly, possibly as a separate final word. “退下吧” must be the whole command; sentences with extra words can be treated as ordinary questions.
+- **Recognition has limits**: The terminator “over” is an English word; accent, background noise, microphone quality, and enunciation matter. If over is never recognized, the dialogue waits or eventually times out. Say it clearly, possibly as a separate final word. While engaged, the dismiss phrase triggers whenever it appears in recognized speech (including from other people); if the reply's own spoken text contains it, keyword monitoring is muted for that playback; very loud playback that masks the user's voice can still miss it.
 - **Interface scope**: This Host-only bundle has no DSH page or panel; the desktop mascot is a separate transparent topmost window. Exclusive full-screen games or some full-screen apps can cover it. With multiple monitors it initially appears at the bottom-right of the primary screen.
 
 ## Troubleshooting
@@ -108,4 +108,4 @@ By default, listening is enabled, the wake phrase is “大肥鱼”, the sessio
 - **The spoken reply seems short**: That is expected — the complete answer stays in the session text and only the first 1–2 summary sentences are spoken. `runtime/status.json` → `lastSpokenText` shows exactly what was read; increase `voiceSummaryMaxChars` if you want a slightly longer summary (still capped at two sentences).
 - **No sound or diagnostics**: From the DSH workspace root, run `powershell -NoProfile -ExecutionPolicy Bypass -File dafeiyu-voice\tools\status.ps1`, or read `dafeiyu-voice\runtime\status.json` and `events.jsonl`. `state=active` means the dialogue is waiting for an over-terminated utterance; `state=listening` means only “大肥鱼” is being watched. `lastSpeakEngine` reports `readAloud`, `textToSpeech`, or `sapi`; `lastError` / `detail` explain failures.
 - **The mascot is missing**: Check that `desktopPet` is not `false` and the plugin is enabled; inspect `runtime/pet.log` for startup errors. If it was dragged somewhere unreachable, delete `runtime/pet-position.json` and re-enable the plugin, or right-click it →「回到右下角」when visible. Exclusive full-screen apps can cover topmost windows; return to the desktop to see it.
-- **End the dialogue now**: While in dialogue say “退下吧” (or “退下吧，over”). Once it has returned to wake-word-only standby, nothing else is needed — ordinary speech is already ignored.
+- **End the dialogue now**: While waiting, processing, or replying, say “退下吧” at any time (with or without over). It stops the current action immediately and returns to standby; after that ordinary speech is already ignored.

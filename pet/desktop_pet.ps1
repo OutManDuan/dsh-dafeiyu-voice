@@ -9,8 +9,9 @@
 )
 
 # 大肥鱼桌面小人 —— 一个透明、无边框、置顶的 WPF 窗口，读取 runtime/status.json
-# 并显示语音助手当前是 待命/等待/工作/回复 等状态。角色帧由 tools/make_pet_sprites.py
-# 生成到 pet/assets；不依赖任何第三方运行时（Windows PowerShell 5.1 自带 WPF）。
+# 并显示语音助手当前是 待命/等待/工作/回复 等状态。图片直接使用用户提供的参考图
+# （tools/make_pet_art.py 去白底到 pet/assets/character.png，不重画角色）；
+# 不依赖任何第三方运行时（Windows PowerShell 5.1 自带 WPF）。
 
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
@@ -61,32 +62,32 @@ try {
 
 $script:StateInfo = @{
   'idle' = @{
-    Main = '待命中'; Sub = '不工作 · 喊“大肥鱼”唤醒'; Bubble = 'Zzz…'
-    Accent = '#7C8DB5'; BubbleBg = '#EEF2FB'; BubbleFg = '#2B355B'; Frames = @('idle.png')
+    Main = '待命中'; Sub = '不工作 · 喊“大肥鱼”唤醒'; Bubble = '待命中…'
+    Accent = '#7C8DB5'; BubbleBg = '#EEF2FB'; BubbleFg = '#2B355B'
   }
   'waiting' = @{
     Main = '等待中'; Sub = '在听 · 说完请带 over'; Bubble = '我在听～'
-    Accent = '#1AA6B7'; BubbleBg = '#E5FAFD'; BubbleFg = '#14525E'; Frames = @('waiting.png', 'waiting_blink.png')
+    Accent = '#1AA6B7'; BubbleBg = '#E5FAFD'; BubbleFg = '#14525E'
   }
   'working' = @{
     Main = '工作中'; Sub = '正在思考，请稍等'; Bubble = '让我想想…'
-    Accent = '#E39A2B'; BubbleBg = '#FFF5E2'; BubbleFg = '#6A4A16'; Frames = @('working.png')
+    Accent = '#E39A2B'; BubbleBg = '#FFF5E2'; BubbleFg = '#6A4A16'
   }
   'replying' = @{
     Main = '回复中'; Sub = '正在为你朗读回复'; Bubble = '♪ 正在说～'
-    Accent = '#2EAD7C'; BubbleBg = '#E6F9F0'; BubbleFg = '#165542'; Frames = @('replying_0.png', 'replying_1.png', 'replying_2.png')
+    Accent = '#2EAD7C'; BubbleBg = '#E6F9F0'; BubbleFg = '#165542'
   }
   'starting' = @{
     Main = '启动中'; Sub = '语音助手正在准备'; Bubble = '马上就好…'
-    Accent = '#887AE0'; BubbleBg = '#F0EDFF'; BubbleFg = '#403884'; Frames = @('idle.png')
+    Accent = '#887AE0'; BubbleBg = '#F0EDFF'; BubbleFg = '#403884'
   }
   'error' = @{
     Main = '出错了'; Sub = '看看 DSH 里的提示'; Bubble = '呜…'
-    Accent = '#D95669'; BubbleBg = '#FFEAEF'; BubbleFg = '#782C39'; Frames = @('error.png')
+    Accent = '#D95669'; BubbleBg = '#FFEAEF'; BubbleFg = '#782C39'
   }
   'paused' = @{
-    Main = '已暂停'; Sub = '桌面小人休息中'; Bubble = 'Zzz…'
-    Accent = '#8B99AE'; BubbleBg = '#EEF2F7'; BubbleFg = '#344054'; Frames = @('idle.png')
+    Main = '已暂停'; Sub = '桌面小人休息中'; Bubble = '已暂停…'
+    Accent = '#8B99AE'; BubbleBg = '#EEF2F7'; BubbleFg = '#344054'
   }
 }
 
@@ -135,28 +136,17 @@ function Get-Subtitle {
   }
 }
 
-$script:Frames = @{}
-function Load-PetFrames {
-  $names = @('idle.png', 'waiting.png', 'waiting_blink.png', 'working.png', 'replying_0.png', 'replying_1.png', 'replying_2.png', 'error.png')
-  foreach ($name in $names) {
-    $path = Join-Path $script:AssetsDir $name
-    if (-not (Test-Path -LiteralPath $path)) { throw "缺少桌面小人表情帧: $path" }
-    $bitmap = New-Object System.Windows.Media.Imaging.BitmapImage
-    $bitmap.BeginInit()
-    $bitmap.CacheOption = [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad
-    $bitmap.UriSource = New-Object System.Uri($path)
-    $bitmap.EndInit()
-    $bitmap.Freeze()
-    $script:Frames[$name] = $bitmap
-  }
-}
-
-function Set-PetFrame {
-  param([string]$Name)
-  if ($script:Frames.ContainsKey($Name) -and $script:CurrentFrame -ne $Name) {
-    $script:CurrentFrame = $Name
-    $script:Ui.CharImage.Source = $script:Frames[$Name]
-  }
+$script:CharacterImage = $null
+function Load-PetCharacter {
+  $path = Join-Path $script:AssetsDir 'character.png'
+  if (-not (Test-Path -LiteralPath $path)) { throw "缺少桌面小人图片: $path" }
+  $bitmap = New-Object System.Windows.Media.Imaging.BitmapImage
+  $bitmap.BeginInit()
+  $bitmap.CacheOption = [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad
+  $bitmap.UriSource = New-Object System.Uri($path)
+  $bitmap.EndInit()
+  $bitmap.Freeze()
+  $script:CharacterImage = $bitmap
 }
 
 function Apply-PetVisual {
@@ -165,7 +155,7 @@ function Apply-PetVisual {
   $info = $script:StateInfo[$VisualState]
   $script:VisualState = $VisualState
   $script:StatusObject = $Status
-  $script:FrameClock = 0.0
+  $script:AnimationClock = 0.0
   $script:Ui.MainText.Text = $info.Main
   $script:Ui.SubText.Text = Get-Subtitle $VisualState $Status
   $script:Ui.BubbleText.Text = $info.Bubble
@@ -175,9 +165,22 @@ function Apply-PetVisual {
   $script:Ui.BubbleDot.Fill = Get-PetBrush $info.Accent
   $script:Ui.BubbleText.Foreground = Get-PetBrush $info.BubbleFg
   $script:Ui.PulseDot.Fill = Get-PetBrush '#FFFFFF'
-  $script:CurrentFrame = ''
-  Set-PetFrame $info.Frames[0]
-  $script:Window.ToolTip = '大肥鱼桌面小人：' + $info.Main + '（' + (Get-Subtitle $VisualState $Status) + '）· 按住拖动'
+  $script:Ui.Halo.Fill = Get-PetBrush $info.Accent
+  $script:Ui.Halo.Opacity = switch ($VisualState) {
+    'replying' { 0.21 }
+    'working' { 0.17 }
+    'waiting' { 0.16 }
+    'error' { 0.14 }
+    default { 0.10 }
+  }
+  foreach ($bar in $script:Bars) { $bar.Background = Get-PetBrush $info.Accent }
+  if ($VisualState -eq 'replying') {
+    $script:Ui.BubbleBars.Visibility = [System.Windows.Visibility]::Visible
+  } else {
+    $script:Ui.BubbleBars.Visibility = [System.Windows.Visibility]::Collapsed
+  }
+  $script:Ui.CharImage.Source = $script:CharacterImage
+  if ($script:CharRotate) { $script:CharRotate.Angle = 0.0 }
   Write-PetLog ('state -> {0} ({1})' -f $VisualState, $(if ($null -ne $Status) { [string]$Status.state } else { 'no-status' }))
   Write-PetEvent 'state' $VisualState
 }
@@ -267,14 +270,23 @@ $xaml = @'
           <Ellipse x:Name="BubbleDot" Width="7" Height="7" Margin="0,1,7,0" VerticalAlignment="Center" Fill="#7C8DB5"/>
           <TextBlock x:Name="BubbleText" Text="Zzz…" FontFamily="Microsoft YaHei UI" FontSize="13"
                      FontWeight="SemiBold" Foreground="#2B355B" VerticalAlignment="Center"/>
+          <StackPanel x:Name="BubbleBars" Orientation="Horizontal" Visibility="Collapsed"
+                      VerticalAlignment="Center" Margin="8,1,0,0">
+            <Border x:Name="Bar0" Width="3" Height="6" CornerRadius="1.5" Background="#2EAD7C" Margin="1.5,0"/>
+            <Border x:Name="Bar1" Width="3" Height="12" CornerRadius="1.5" Background="#2EAD7C" Margin="1.5,0"/>
+            <Border x:Name="Bar2" Width="3" Height="8" CornerRadius="1.5" Background="#2EAD7C" Margin="1.5,0"/>
+          </StackPanel>
         </StackPanel>
       </Border>
+      <Ellipse x:Name="Halo" Grid.Row="1" Width="204" Height="204" Fill="#7C8DB5" Opacity="0.14"
+               HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+        <Ellipse.Effect>
+          <BlurEffect Radius="28" RenderingBias="Quality"/>
+        </Ellipse.Effect>
+      </Ellipse>
       <Image x:Name="CharImage" Grid.Row="1" Stretch="Uniform" MaxWidth="238" MaxHeight="224"
              HorizontalAlignment="Center" VerticalAlignment="Center"
-             RenderOptions.BitmapScalingMode="HighQuality" Cursor="SizeAll">
-        <Image.RenderTransform>
-          <TranslateTransform x:Name="CharTranslate" Y="0"/>
-        </Image.RenderTransform>
+             RenderOptions.BitmapScalingMode="HighQuality" Cursor="SizeAll" RenderTransformOrigin="0.5,0.86">
         <Image.Effect>
           <DropShadowEffect BlurRadius="14" ShadowDepth="4" Opacity="0.28" Color="#111C3B"/>
         </Image.Effect>
@@ -308,27 +320,42 @@ $xaml = @'
 '@
 
 try {
-  Load-PetFrames
+  Load-PetCharacter
   $window = [System.Windows.Markup.XamlReader]::Parse($xaml)
   $script:Window = $window
   $script:Ui = @{
     Bubble = $window.FindName('Bubble')
     BubbleDot = $window.FindName('BubbleDot')
     BubbleText = $window.FindName('BubbleText')
+    BubbleBars = $window.FindName('BubbleBars')
+    Bar0 = $window.FindName('Bar0')
+    Bar1 = $window.FindName('Bar1')
+    Bar2 = $window.FindName('Bar2')
     CharImage = $window.FindName('CharImage')
+    Halo = $window.FindName('Halo')
     Pill = $window.FindName('Pill')
     PulseDot = $window.FindName('PulseDot')
     MainText = $window.FindName('MainText')
     SubText = $window.FindName('SubText')
   }
+  $script:Bars = @($script:Ui.Bar0, $script:Ui.Bar1, $script:Ui.Bar2)
+  $script:Ui.CharImage.Source = $script:CharacterImage
+
+  # Animate the untouched reference illustration with a gentle breathing bob
+  # (and a small wiggle while replying) instead of redrawing different poses.
+  $script:CharTranslate = New-Object System.Windows.Media.TranslateTransform
+  $script:CharRotate = New-Object System.Windows.Media.RotateTransform
+  $transformGroup = New-Object System.Windows.Media.TransformGroup
+  $transformGroup.Children.Add($script:CharTranslate) | Out-Null
+  $transformGroup.Children.Add($script:CharRotate) | Out-Null
+  $script:Ui.CharImage.RenderTransform = $transformGroup
   $window.Width = $script:BaseWidth * $script:ScaleValue
   $window.Height = $script:BaseHeight * $script:ScaleValue
   $window.Topmost = $true
   $window.ShowActivated = $false
 
   $script:VisualState = ''
-  $script:CurrentFrame = ''
-  $script:FrameClock = 0.0
+  $script:AnimationClock = 0.0
 
   # Initial position: explicit config X/Y, then a saved drag position, then bottom-right.
   $placed = $false
@@ -381,25 +408,40 @@ try {
   $script:AnimTimer.Interval = [TimeSpan]::FromMilliseconds(50)
   $script:AnimTimer.Add_Tick({
     try {
-      $script:FrameClock += 0.05
-      $t = $script:FrameClock
+      $script:AnimationClock += 0.05
+      $t = $script:AnimationClock
       $current = $script:VisualState
       if (-not $current -or -not $script:StateInfo.ContainsKey($current)) { return }
-      $info = $script:StateInfo[$current]
-      # Gentle breathing bob and pulsing status dot.
-      $script:Ui.CharImage.RenderTransform.Y = [Math]::Sin($t * 2.2) * 1.8
+
+      $amplitude = switch ($current) {
+        'replying' { 3.0 }
+        'waiting' { 2.0 }
+        'working' { 1.2 }
+        'starting' { 1.0 }
+        'error' { 0.6 }
+        default { 1.5 }
+      }
+      $speed = switch ($current) {
+        'replying' { 4.8 }
+        'waiting' { 2.4 }
+        'working' { 3.4 }
+        'idle' { 1.6 }
+        default { 2.0 }
+      }
+      # Gentle breathing bob (faster when replying, slower while idle).
+      $script:CharTranslate.Y = [Math]::Sin($t * $speed) * $amplitude
       $pulse = 0.78 + 0.22 * [Math]::Sin($t * 4.2)
       $script:Ui.PulseDot.RenderTransform.ScaleX = $pulse
       $script:Ui.PulseDot.RenderTransform.ScaleY = $pulse
 
-      if ($current -eq 'replying' -and $info.Frames.Count -gt 1) {
-        $index = [int][Math]::Floor($t / 0.14) % $info.Frames.Count
-        Set-PetFrame $info.Frames[$index]
-      } elseif ($current -eq 'waiting' -and $info.Frames.Count -gt 1) {
-        $blink = (($t % 2.9) -gt 2.77)
-        if ($blink) { Set-PetFrame 'waiting_blink.png' } else { Set-PetFrame 'waiting.png' }
+      if ($current -eq 'replying') {
+        # Small happy wiggle and animated speaking bars in the bubble.
+        $script:CharRotate.Angle = [Math]::Sin($t * 4.8) * 1.7
+        for ($i = 0; $i -lt $script:Bars.Count; $i++) {
+          $script:Bars[$i].Height = 4.0 + [Math]::Abs([Math]::Sin($t * 8.5 + $i * 1.15)) * 11.0
+        }
       } else {
-        Set-PetFrame $info.Frames[0]
+        $script:CharRotate.Angle = 0.0
       }
     } catch { }
   })

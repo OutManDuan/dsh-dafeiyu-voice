@@ -254,6 +254,7 @@ class PlaybackJob:
     payload: Any
     stop_event: threading.Event
     thread: threading.Thread | None = None
+    text: str = ""                 # Spoken text when known (for echo self-trigger guard)
 
 
 _PS_SAPI_SCRIPT = r"""
@@ -438,8 +439,10 @@ class VoiceHelper:
         self._shutdown = False
 
         self.kws = None
+        self.dismiss_kws = None
         self.asr = None
         self.kws_stream = None
+        self.dismiss_kws_stream = None
         self._input_stream = None
         self._input_idx: int | None = None
         self._output_idx: int | None = None
@@ -464,6 +467,8 @@ class VoiceHelper:
         self._last_status_log = 0.0
 
         self._assembler = np.empty(0, dtype=np.float32)
+        self._dismiss_assembler = np.empty(0, dtype=np.float32)
+        self._dismiss_preroll: deque[Any] = deque(maxlen=30)  # 3.0 s around a dismiss hit
         self._capture_epoch = 0
         self._pre_roll: deque[Any] = deque(
             maxlen=max(1, int(round(core.PRE_ROLL_SECONDS * 10)))
@@ -627,6 +632,41 @@ class VoiceHelper:
             raise SetupError("KWS 模型加载失败（KeywordSpotter 返回 None）")
         self.kws_stream = self.kws.create_stream()
         kws_elapsed = time.monotonic() - t0
+
+        # A second tiny KeywordSpotter listens for “退下吧” in every engaged
+        # phase (waiting, plugin processing, spoken reply, muted). It is separate
+        # from the wake stream so wake-word resets never blind the interrupt.
+        dismiss_keyword_line = core.build_keyword_line(core.DISMISS_KEYWORD)
+        self._validate_keyword_tokens(dismiss_keyword_line, kws_tokens)
+        fd_dismiss, dismiss_kw_path = tempfile.mkstemp(prefix="dafeiyu_dismiss_", suffix=".txt")
+        try:
+            with os.fdopen(fd_dismiss, "wb") as kw_file:
+                kw_file.write((dismiss_keyword_line + "\n").encode("utf-8"))
+            try:
+                self.dismiss_kws = sherpa_onnx.KeywordSpotter(
+                    tokens=str(kws_tokens),
+                    encoder=str(encoder),
+                    decoder=str(decoder),
+                    joiner=str(joiner),
+                    keywords_file=dismiss_kw_path,
+                    num_threads=2,
+                    keywords_score=1.0,
+                    keywords_threshold=float(self.args.kws_threshold),
+                    provider="cpu",
+                )
+            except Exception as exc:
+                raise SetupError(
+                    f"退下吧 KWS 模型加载失败: {type(exc).__name__}: {exc}"
+                ) from exc
+        finally:
+            try:
+                os.unlink(dismiss_kw_path)
+            except OSError:
+                pass
+        if self.dismiss_kws is None:
+            raise SetupError("退下吧 KWS 模型加载失败（KeywordSpotter 返回 None）")
+        self.dismiss_kws_stream = self.dismiss_kws.create_stream()
+        _debug(f"dismiss keyword armed: {dismiss_keyword_line!r}")
 
         t1 = time.monotonic()
         try:
@@ -948,16 +988,18 @@ class VoiceHelper:
                 raw = self.audio_queue.get_nowait()
             except queue.Empty:
                 return
+            block = self._resample_raw_input(raw)
+            # The dedicated “退下吧” keyword monitor runs in every engaged phase,
+            # including plugin processing, muted and while our own reply plays.
+            if self._dismiss_monitor_should_run():
+                self._feed_dismiss_monitor(block)
             if self.state not in ("listening", "awake", "session"):
                 continue
-            # Read the clock per block: a synchronous ASR checkpoint can switch
-            # back to `session` mid-drain, and audio queued during that ASR must
-            # not be discarded merely because the pre-checkpoint timestamp is
-            # older than the new settle deadline.
+            # Read the clock after the optional synchronous dismiss ASR: a
+            # checkpoint/dismiss can change state or the settle deadline mid-drain.
             now = time.monotonic()
             if now < self.settle_until:
                 continue
-            block = self._resample_raw_input(raw)
             self._feed_resampled(block, now)
 
     def _feed_resampled(self, samples: Any, now: float) -> None:
@@ -981,6 +1023,105 @@ class VoiceHelper:
                 return
         if pos < work.size:
             self._assembler = np.ascontiguousarray(work[pos:], dtype=np.float32)
+
+    # ------------------------------------------------- global dismiss keyword
+    def _dismiss_monitor_should_run(self) -> bool:
+        """Whether an utterance is currently owned by the voice assistant."""
+        return self._active_job is not None or self.state in (
+            "awake", "session", "processing", "muted", "speaking",
+        )
+
+    def _reset_dismiss_kws(self) -> None:
+        """Drop stale keyword state/pre-roll so a dismiss tail cannot re-fire."""
+        self._dismiss_assembler = np.empty(0, dtype=np.float32)
+        self._dismiss_preroll.clear()
+        if self.dismiss_kws is None:
+            return
+        try:
+            self.dismiss_kws_stream = self.dismiss_kws.create_stream()
+        except Exception as exc:
+            _warn(f"重置退下吧 KWS 流失败: {_truncate(exc, 160)}")
+            self.dismiss_kws_stream = None
+
+    def _feed_dismiss_monitor(self, samples: Any) -> None:
+        if samples.size == 0 or self.dismiss_kws is None or self.dismiss_kws_stream is None:
+            return
+        if self._dismiss_assembler.size:
+            work = np.concatenate((self._dismiss_assembler, samples))
+            self._dismiss_assembler = np.empty(0, dtype=np.float32)
+        else:
+            work = samples
+        pos = 0
+        while work.size - pos >= core.CHUNK_SAMPLES:
+            chunk = np.ascontiguousarray(
+                work[pos : pos + core.CHUNK_SAMPLES], dtype=np.float32
+            )
+            pos += core.CHUNK_SAMPLES
+            self._handle_dismiss_chunk(chunk)
+            if not self._dismiss_monitor_should_run():
+                self._dismiss_assembler = np.empty(0, dtype=np.float32)
+                return
+        if pos < work.size:
+            self._dismiss_assembler = np.ascontiguousarray(work[pos:], dtype=np.float32)
+
+    def _handle_dismiss_chunk(self, chunk: Any) -> None:
+        if self.dismiss_kws_stream is None:
+            return
+        self._dismiss_preroll.append(chunk.copy())
+        try:
+            self.dismiss_kws_stream.accept_waveform(core.SAMPLE_RATE, chunk)
+            hit: str | None = None
+            while self.dismiss_kws.is_ready(self.dismiss_kws_stream):
+                self.dismiss_kws.decode_stream(self.dismiss_kws_stream)
+                result = self.dismiss_kws.get_result(self.dismiss_kws_stream)
+                if result:
+                    hit = str(result)
+                    break
+        except Exception as exc:
+            _warn(f"退下吧 KWS 处理失败，已重置: {_truncate(exc, 160)}")
+            self._reset_dismiss_kws()
+            return
+        if hit is not None:
+            self._on_dismiss_kws_hit(hit)
+
+    def _on_dismiss_kws_hit(self, hit: str) -> None:
+        """Confirm a dismiss hit with a short ASR check, then stop everything."""
+        if not self._dismiss_monitor_should_run():
+            return
+        job = self._active_job
+        if job is not None and core.contains_dismiss_phrase(job.text):
+            _debug(
+                "dismiss KWS hit ignored: our own playback text contains "
+                f"{core.DISMISS_KEYWORD!r} (echo guard)"
+            )
+            self._reset_dismiss_kws()
+            return
+        parts = list(self._dismiss_preroll)
+        audio = (
+            np.concatenate(parts).astype(np.float32, copy=False)
+            if parts
+            else np.empty(0, dtype=np.float32)
+        )
+        raw = ""
+        asr_failed = False
+        try:
+            raw = self._recognize(audio, "dismiss").strip()
+        except Exception as exc:
+            asr_failed = True
+            _warn(f"退下吧 KWS 命中后 ASR 校验失败，仍按命中执行: {type(exc).__name__}: {_truncate(exc, 160)}")
+        confirmed = asr_failed or core.contains_dismiss_phrase(raw) or core.is_sleep_command(raw)
+        if not confirmed:
+            _debug(
+                f"dismiss KWS hit {hit!r} rejected by ASR "
+                f"(raw={_truncate(raw, 180)!r}, state={self.state})"
+            )
+            self._reset_dismiss_kws()
+            return
+        _debug(
+            f"dismiss KWS confirmed in state={self.state!r}: hit={hit!r}, "
+            f"raw={_truncate(raw, 180)!r} -> immediate dismiss"
+        )
+        self._go_to_sleep("dismissed", raw or hit)
 
     def _handle_chunk(self, chunk: Any, now: float) -> None:
         if self.state == "listening":
@@ -1009,6 +1150,7 @@ class VoiceHelper:
                 if self.kws_stream is None:
                     raise
                 self.kws.reset_stream(self.kws_stream)
+        self._reset_dismiss_kws()
         self.state = "listening"
         self.settle_until = time.monotonic() + (0.05 if initial else 0.18)
         if announce:
@@ -1033,6 +1175,7 @@ class VoiceHelper:
     def _on_kws_hit(self, hit: str) -> None:
         pre = list(self._pre_roll)
         self._pre_roll.clear()
+        self._reset_dismiss_kws()
         now = time.monotonic()
         self._awake_pre = pre
         self._awake_post = []
@@ -1221,6 +1364,16 @@ class VoiceHelper:
     def _go_to_sleep(self, reason: str = "dismissed", raw: str = "") -> None:
         """End the active dialogue and return to passive wake-word-only listening."""
         self.state = "sleeping"
+        job = self._active_job
+        self._active_job = None
+        if job is not None:
+            job.stop_event.set()
+            _debug(
+                f"sleep cancels active playback generation={job.generation} kind={job.kind} "
+                f"id={job.playback_id!r}"
+            )
+        self._listen_pending = False
+        self._listen_mode_pending = None
         self._cancel_capture_state()
         self._cancel_cue()
         _debug(
@@ -1546,6 +1699,9 @@ class VoiceHelper:
         except Exception as exc:
             self._reject_playback(pid, f"speak: cannot decode pcm: {_truncate(exc, 120)}")
             return
+        spoken_text = msg.get("spoken_text")
+        if not isinstance(spoken_text, str):
+            spoken_text = ""
         _debug(
             f"speak id={pid!r}: {samples.size / int(sample_rate):.2f}s, "
             f"sr={int(sample_rate)}, samples={samples.size}"
@@ -1555,6 +1711,7 @@ class VoiceHelper:
             playback_id=pid,
             payload=(samples, int(sample_rate)),
             detail=f"speak id={pid}",
+            text=spoken_text,
         )
 
     def _cmd_say(self, msg: dict[str, Any]) -> None:
@@ -1574,6 +1731,7 @@ class VoiceHelper:
             playback_id=pid,
             payload=(text, voice.strip()),
             detail=f"say id={pid}",
+            text=text,
         )
 
     def _cmd_mute(self, msg: dict[str, Any]) -> None:
@@ -1649,6 +1807,7 @@ class VoiceHelper:
         playback_id: str | None,
         payload: Any,
         detail: str,
+        text: str = "",
     ) -> None:
         self._cancel_cue()
         old = self._active_job
@@ -1662,6 +1821,7 @@ class VoiceHelper:
             playback_id=playback_id,
             payload=payload,
             stop_event=threading.Event(),
+            text=text,
         )
         self._active_job = job
         self._listen_pending = False

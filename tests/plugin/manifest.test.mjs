@@ -9,7 +9,7 @@ const packageJson = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.js
 
 test('package.json declares the Host-only bundle manifest required by DSH', () => {
   assert.equal(packageJson.name, '@local/dsh-dafeiyu-voice')
-  assert.equal(packageJson.version, '0.3.0')
+  assert.equal(packageJson.version, '0.4.0')
   assert.equal(packageJson.private, true)
   assert.equal(packageJson.license, 'MIT')
   assert.equal(packageJson.type, 'module')

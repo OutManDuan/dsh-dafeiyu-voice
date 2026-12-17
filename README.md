@@ -4,7 +4,7 @@
   <p>给 DeepSeek Harness Desktop 装上一双会听话的耳朵和一个桌面小人：离线唤醒、连续对话、<code>over</code> 结束发言，<strong>详细回答完整显示，语音只读一两句摘要</strong>；桌面上的小人一眼告诉你它在待命、等待、工作还是回复中。</p>
 </div>
 
-![version](https://img.shields.io/badge/version-0.3.0-22b8cf) ![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.2-0ea5e9) ![platform](https://img.shields.io/badge/platform-Windows%20x64-475569) ![license](https://img.shields.io/badge/license-MIT-22c55e)
+![version](https://img.shields.io/badge/version-0.4.0-22b8cf) ![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.2-0ea5e9) ![platform](https://img.shields.io/badge/platform-Windows%20x64-475569) ![license](https://img.shields.io/badge/license-MIT-22c55e)
 
 > 当前仓库验证环境：Windows + DeepSeek Harness Desktop `0.3.0-rc.2`（profile `desktop`）。Linux 目前不在支持范围内。
 
@@ -31,10 +31,10 @@
   - 一句式：边唤醒边问，如「大肥鱼，今天天气怎么样，over。」→ `wake(one_shot)` + `query(one_shot)`。
   - 连续对话：先说「大肥鱼」进入对话；每段发言以末尾的 `over` 结束，提交后自动进入下一轮，不需要重复唤醒词。
 - **`over` 才会提交**：没有 `over` 的发言不会发给助手；音频保留，补说一声 `over` 后会连同前面的内容一起提交。
-- **「退下吧」立即结束**：在对话中说「退下吧」（可以带 `over`）→ 本地播放退下提示音并回到只响应「大肥鱼」的待命状态，不把这句话交给模型。静默超时也会自动退下。
+- **「退下吧」是随时生效的打断词**：不管它正在等你说话、正在思考生成，还是已经在朗读回复，只要听到「退下吧」三个字就立刻停止等待/朗读、本地播放退下提示音并回到只响应「大肥鱼」的待命状态；不把这句话交给模型，不需要说 `over`。静默超时也会自动退下。
 - **完整回答留在会话里**：详细回答按原始 Markdown 保存在专用的「大肥鱼 · 语音助手」会话中，标题、列表、表格、代码块都不会被删减。语音只朗读开头 **1–2 句、默认 ≤120 字符** 的摘要。
 - **三层朗读回退**：简洁模式用 DSH `textToSpeech` 朗读摘要；失败时回退到本机 Windows SAPI。把 `conciseReplies` 设为 `false` 可以恢复「读全文」的 `readAloud → textToSpeech → SAPI` 链。
-- **桌面小人实时状态**：右下角常驻一个透明置顶的 Q 版蓝发女仆小人，跟着 `runtime/status.json` 在「待命中 / 等待中 / 工作中 / 回复中」间切换，带不同表情、动作、气泡与状态条；可拖动并记住位置。
+- **桌面小人实时状态**：右下角常驻一个透明置顶的 Q 版小人，**直接使用用户提供的蓝发女仆图**（去掉白底，不重画），跟着 `runtime/status.json` 在「待命中 / 等待中 / 工作中 / 回复中」间切换，配不同颜色光晕、气泡、呼吸/摆动与声波条动画；可拖动并记住位置。
 - **可诊断**：提示音、状态文件、事件记录、桥接日志、手动发音脚本与在线/离线测试都随项目提供。
 
 更完整的使用说明和配置解释见 [docs/DETAIL.zh.md](docs/DETAIL.zh.md)（英文：[docs/DETAIL.md](docs/DETAIL.md)）。
@@ -48,12 +48,13 @@
         │     ├─ 忘了 over → 保留音频；补说 over 即提交累计的发言
         │     └─ 空 over → 提示重新说，不提交
         ├─ 收到完整回答 → 会话中显示全文；只朗读开头 1–2 句摘要
-        └─ 说「退下吧」/ 约 30 秒没有新语音 → 退下，只保留唤醒监听
+        └─ 随时说「退下吧」/ 约 30 秒没有新语音 → 退下，只保留唤醒监听
 ```
 
 - `over` 大小写均可，必须在发言末尾。ASR 可能把它写成 `over.`、`OVER` 或常见音译，识别层会做归一化；过于模糊的发音仍可能失败。
 - 连续对话中每段发言最长约 45 秒，超时会提示重说并回到等待状态。
 - 默认约 30 秒无新语音自动退下（`idle_timeout`）；说「退下吧」立即退下（`dismissed`）。
+- **说「退下吧」随时打断**：等待你发言、DSH 正在思考、正在合成或播放回复时都可以直接说「退下吧」；helper 有独立的“退下吧”关键词监听，确认后立刻取消当前等待/播报并退下，不用等回复说完、不用等 30 秒、不用加 `over`。正在朗读的回复如果文字本身包含“退下吧”，该次播报会忽略关键词命中以免自触发；普通回复不受影响。
 - 专用会话默认自动创建或复用，标题为「大肥鱼 · 语音助手」。也可以指定已有会话。
 - 想换唤醒词、麦克风/扬声器或时长限制，见[配置项](#配置项)。
 
@@ -81,25 +82,25 @@
 
 ![桌面小人状态预览：待命中、等待中、工作中、回复中、出错了](docs/pet-states-preview.png)
 
-桌面上会出现一个由**用户提供的蓝发女仆参考图重新绘制的原创 Q 版小人**（没有直接裁切/分发参考原图）：深蓝长发和青色发尾、蓝色大眼睛、白色蕾丝女仆头饰与蝴蝶结、蓝白女仆装，头顶有呆毛。窗口透明、无边框、**不抢焦点、始终置顶、不显示在任务栏**，默认停在主屏右下角（系统工作区上方）：
+桌面上会出现**用户提供的这张蓝发女仆 Q 版图本身**——不再重新绘制。仓库保存原始参考图 `pet/assets/reference.png`，并把它平铺的白底去掉、生成透明背景的 `pet/assets/character.png` 供窗口直接使用；角色本身的长相与画风不变。窗口透明、无边框、**不抢焦点、始终置顶、不显示在任务栏**，默认停在主屏右下角（系统工作区上方）：
 
 | 小人状态 | 什么时候出现 | 画面 | 状态条文字 |
 | --- | --- | --- | --- |
-| **待命中** | 插件 `state=listening`：已就绪但不工作，只等唤醒词，或刚自动退下 | 闭眼睡觉 `Zzz…`，呼吸起伏 | `待命中` / `不工作 · 喊“大肥鱼”唤醒`（已退下时显示 `已退下`） |
-| **等待中** | `state=active`：对话已唤醒，等你说话 / 补说 `over` | 睁眼、手放在耳边听、眨眼 | `等待中` / `在听 · 说完请带 over` |
-| **工作中** | `state=processing`：问题已提交，DSH 正在生成回复 | 认真脸、抱着发光的小电脑 | `工作中` / `正在思考，请稍等` |
-| **回复中** | `state=speaking`：已收到最终回复，正在合成并朗读 | 开心张嘴、挥手逐帧动画、音符气泡 | `回复中` / `正在为你朗读回复` |
-| **启动中** | 插件刚启用、helper 还没就绪 | 睡觉等待 | `启动中` / `语音助手正在准备` |
-| **出错了** | `state=fatal`：helper 致命错误 | 担心脸、汗滴 | `出错了` / `看看 DSH 里的提示` |
-| **已暂停** | `state=stopped` / `muted` | 睡觉等待 | `已暂停` / `桌面小人休息中` |
+| **待命中** | 插件 `state=listening`：已就绪但不工作，只等唤醒词，或刚自动退下 | 原图 + 蓝灰色柔光晕 + 气泡 `待命中…`，缓慢呼吸 | `待命中` / `不工作 · 喊“大肥鱼”唤醒`（已退下时显示 `已退下`） |
+| **等待中** | `state=active`：对话已唤醒，等你说话 / 补说 `over` | 原图 + 青色光晕 + 气泡 `我在听～`，轻柔起伏 | `等待中` / `在听 · 说完请带 over` |
+| **工作中** | `state=processing`：问题已提交，DSH 正在生成回复 | 原图 + 琥珀色光晕 + 气泡 `让我想想…`，轻微起伏 | `工作中` / `正在思考，请稍等` |
+| **回复中** | `state=speaking`：已收到最终回复，正在合成并朗读 | 原图 + 绿色光晕 + 气泡 `♪ 正在说～` + 跳动的声波条，轻快摆动 | `回复中` / `正在为你朗读回复` |
+| **启动中** | 插件刚启用、helper 还没就绪 | 原图 + 紫色光晕 + 气泡 `马上就好…` | `启动中` / `语音助手正在准备` |
+| **出错了** | `state=fatal`：helper 致命错误 | 原图 + 红色光晕 + 气泡 `呜…` | `出错了` / `看看 DSH 里的提示` |
+| **已暂停** | `state=stopped` / `muted` | 原图 + 灰色光晕 + 气泡 `已暂停…` | `已暂停` / `桌面小人休息中` |
 
 工作原理：
 
 - 插件侧的 `lib/desktop-pet.js` 在启用时启动 `pet/desktop_pet.ps1`（Windows PowerShell 5.1 + WPF，**不需要额外安装依赖**），插件停用/退出时自动关闭小人。传入 `-ParentPid`，即使宿主异常退出，小人约 1 秒内也会自行关闭，不留孤儿窗口。
-- 小人每 120 ms 读取 `runtime/status.json`；状态变化时切换表情帧、气泡颜色与状态条。`回复中` 的挥手/张嘴是逐帧动画，`等待中` 会眨眼，所有状态都有轻微呼吸起伏与呼吸灯。
+- 小人每 120 ms 读取 `runtime/status.json`；状态变化时切换光晕/气泡/状态条配色，并用 WPF 对**同一张原图**做轻微的呼吸起伏、回复时的轻快摆动；`回复中` 气泡里还有跳动的声波条。不再自行重绘角色表情。
 - `state=speaking` 由插件在收到最终 `assistant/message`、开始合成/播放回复时显式写入，因此「工作中 → 回复中 → 等待中」不会混在一起。
 - **拖动移动**：按住小人（或气泡/状态条）拖到任意位置，松手后位置保存到 `runtime/pet-position.json`，下次启用恢复。**右键 →「回到右下角」** 可复位。
-- 诊断：`runtime/pet.log` 记录小人启动、状态切换；`desktopPet: false` 可完全关闭。精灵帧由 `tools/make_pet_sprites.py` 用 Pillow 程序化绘制（3× 超采样），可直接重新生成。
+- 诊断：`runtime/pet.log` 记录小人启动、状态切换；`desktopPet: false` 可完全关闭。图片处理脚本为 `tools/make_pet_art.py`：以 `pet/assets/reference.png` 为输入，只做去白底/边缘清理生成 `character.png`，不改画角色。原始参考图由用户提供并只在本项目中使用。
 - 小人的状态**只读本地 `status.json`**，不会访问网络，也不会读取屏幕内容或键盘输入。
 
 ## 安装与启用
@@ -240,12 +241,14 @@ dafeiyu-voice/
 │  ├─ runtime-store.js      原子写入 status/state 与事件日志
 │  └─ ndjson.js, errors.js, log.js
 ├─ helper/
-│  ├─ voice_helper.py       KWS/ASR/提示音/over 会话状态机/播报与退出
-│  ├─ audio_core.py         语音解析、WAV、Markdown→口播文本、VAD 等纯函数
+│  ├─ voice_helper.py       KWS/ASR/提示音/over 会话状态机/全局退下吧打断/播报与退出
+│  ├─ audio_core.py         语音解析、WAV、Markdown→口播文本、VAD、退下吧关键词等纯函数
 │  └─ PROTOCOL.md           helper 指令与事件协议
 ├─ pet/
-│  ├─ desktop_pet.ps1       透明置顶 WPF 小人窗口：状态/动画/拖动/右键复位
-│  └─ assets/*.png          待命/等待/工作/回复/异常表情帧（480×480 RGBA）
+│  ├─ desktop_pet.ps1       透明置顶 WPF 小人窗口：原图显示/状态光晕/动画/拖动/右键复位
+│  └─ assets/
+│     ├─ reference.png      用户提供的蓝发女仆原始参考图（600×600）
+│     └─ character.png      同一张图去掉白底后的透明版本，由 WPF 直接显示
 ├─ docs/
 │  ├─ DETAIL.zh.md / DETAIL.md   用户手册（中/英）
 │  ├─ pet-states-preview.png     小人状态总览图
@@ -254,7 +257,7 @@ dafeiyu-voice/
 │  ├─ setup.ps1             创建 .venv、安装依赖、下载模型
 │  ├─ status.ps1            查看运行状态与日志
 │  ├─ test_voice.ps1        用 SAPI + 真实扬声器测试语音流程
-│  ├─ make_pet_sprites.py   用 Pillow 重新生成小人表情帧与预览图
+│  ├─ make_pet_art.py       从 reference.png 去白底生成 character.png（不重画）
 │  └─ play_wav.py           WAV 播放小工具
 ├─ tests/
 │  ├─ plugin/*.test.mjs     Node 单元测试 + 伪会话/伪 helper 集成测试
@@ -266,14 +269,14 @@ dafeiyu-voice/
 └─ package.json
 ```
 
-**数据流**：麦克风 → helper（KWS 唤醒 / SenseVoice 转写 / `over` 端点）→ NDJSON stdout → `HelperBridge` → `VoiceAssistant` → `SessionController.prompt` → DSH 会话（完整回答显示）→ `ReplyWaiter` 捕获最终 `assistant/message` → 本地提取摘要 → DSH `textToSpeech`（失败回退 SAPI）→ helper `speak` 播放 → `listen(session)` 继续对话。每个阶段写入 `runtime/status.json`，桌面小人轮询它并切换状态。
+**数据流**：麦克风 → helper（KWS 唤醒 / SenseVoice 转写 / `over` 端点 / 全程“退下吧”打断关键词）→ NDJSON stdout → `HelperBridge` → `VoiceAssistant` → `SessionController.prompt` → DSH 会话（完整回答显示）→ `ReplyWaiter` 捕获最终 `assistant/message` → 本地提取摘要 → DSH `textToSpeech`（失败回退 SAPI）→ helper `speak` 播放 → `listen(session)` 继续对话。收到“退下吧”时 helper 直接 `sleep(dismissed)`，插件取消 DSH 等待/朗读并回 `listening`。每个阶段写入 `runtime/status.json`，桌面小人轮询它并切换状态。
 
 ## 测试与验证
 
 ### 自动测试
 
 ```powershell
-# 插件侧（Node 20+）：90 项
+# 插件侧（Node 20+）：93 项
 node --test tests/plugin/*.test.mjs
 
 # helper 侧（真实设备回环；需要麦克风+扬声器，且先禁用 DSH 里的语音插件）
@@ -283,8 +286,8 @@ node --test tests/plugin/*.test.mjs
 .\.venv\Scripts\python.exe -X utf8 tests\audio\run_tests.py --no-device
 ```
 
-- **Node 测试 90/90 通过**：摘要提取与字符/句数预算、只朗读摘要、完整 `lastReply` 不变、prompt 段仅对语音会话生效并在停用时注销、回复期 `state=speaking`、桌面小人状态映射/进程参数/停用关闭/意外退出重启、配置默认值、会话路由、回复等待、回退链、桥接进程等。
-- **音频测试 28/28 通过**（5 组，约 2.3 分钟，`SUITE_EXIT=0`）：core 纯函数 12、离线 KWS+SenseVoice 4、NDJSON 协议 7、真实播放/SAPI/取消 1、真实扬声器→麦克风回环 4。详细结果与环境见 [tests/audio/TEST_REPORT.md](tests/audio/TEST_REPORT.md)。
+- **Node 测试 93/93 通过**：摘要提取与字符/句数预算、只朗读摘要、完整 `lastReply` 不变、prompt 段仅对语音会话生效并在停用时注销、回复期 `state=speaking`、处理中/合成中/播报中“退下吧”取消路径、桌面小人状态映射/进程参数/停用关闭/意外退出重启、配置默认值、会话路由、回复等待、回退链、桥接进程等。
+- **音频测试 30/30 通过**（5 组，含真实设备回环）：core 纯函数 13、离线 KWS+SenseVoice 4、NDJSON 协议 7、真实播放/SAPI/取消 1、真实扬声器→麦克风回环 5（新增“处理中/播报中退下吧立即打断”回环）。详细结果与环境见 [tests/audio/TEST_REPORT.md](tests/audio/TEST_REPORT.md)。
 - 回环测试依赖真实声学环境，请在安静房间运行，避免同时播放/说话或其他程序占用麦克风；不同声卡/音量下识别结果可能波动。`--no-device` 是不依赖声卡的稳定子集。
 - `tests/audio/make_fixtures.py` 可重新生成测试 WAV（需要 Windows SAPI Huihui 中文语音）。fixtures 随仓库作为小型测试音频提交（约 1.5 MB）。
 
@@ -295,8 +298,9 @@ node --test tests/plugin/*.test.mjs
 - 一句式唤醒 `wake(one_shot)`、连续对话 `wake(session)` + `followup`、不带 `over` 保留、补说 `over` 提交、`退下吧` 本地退下、静默 `idle_timeout`、空 `over` 重提示；
 - 真实语音提问「请给我一份杭州两日游攻略，over。」：模型按提示先写摘要再展开，**会话保留完整 4,142 字符回答**，实际只通过 `textToSpeech` 朗读 **78 字符**的摘要（`runtime/status.json` 的 `lastReply` / `lastSpokenText` / `lastSpeakEngine` 可核对），播完后自动回到连续对话；
 - 插件提示段注册/注销、三组提示音、KWS 回退容错、完整朗读回退链与 SAPI 备选均有测试覆盖；
-- 桌面小人（18:44–18:45 实机）：插件启用后自动出现在桌面右下角；实测状态日志依次为 `starting → idle → waiting → working → replying → waiting`，并截图确认 `待命中/等待中/回复中` 画面；插件停用后小人、helper 同时关闭，无残留进程；
-- 2026-12-17 18:28–18:29 音频全套 28/28、`SUITE_EXIT=0`；Node 测试 90/90（0.3.0 加入桌面小人后重跑）。
+- 桌面小人（0.4.0 实机）：已改成直接显示用户的参考图（去白底版）；切换状态时换上不同光晕/气泡/声波条，截图确认 `待命中/等待中/工作中/回复中`；插件停用后小人、helper 同时关闭；
+- **“退下吧”全局打断（0.4.0 实机）**：在 DSH 正在生成 500 字短文时播放“退下吧。”→ `query/dismissed` + `sleep(dismissed)`，状态立即回 `listening`，没有等待回复、没有朗读，桌面小人回到“待命中”；在回复已进入 `state=speaking`、正在合成朗读 407 字介绍时播放“退下吧。”→ 同样立即取消，`lastSpokenAt` 保持为空（未完成朗读），没有报错。真实回环中正在播报 5 秒音频时也被打断，约 2.3 秒（含测试语音本身 1.4 秒）收到 `sleep(dismissed)`；
+- 2026-12-17 21:01–21:03 最终重跑：Node 93/93、音频 30/30、`SUITE_EXIT=0`（详见 [docs/VERIFICATION.zh.md](docs/VERIFICATION.zh.md)）。
 
 ## 模型、来源与许可
 
@@ -304,6 +308,7 @@ node --test tests/plugin/*.test.mjs
 - **ASR**：ModelScope [`pengzhendong/sherpa-onnx-sense-voice-zh-en-ja-ko-yue`](https://www.modelscope.cn/models/pengzhendong/sherpa-onnx-sense-voice-zh-en-ja-ko-yue)，Apache-2.0；离线中英粤混合识别。
 - **运行时**：[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)、sounddevice/PortAudio、NumPy、pypinyin；许可证随各自发行包。
 - **本项目原创代码与文档**：MIT，见 [LICENSE](LICENSE)。上游模型与依赖的许可证独立于本项目；本仓库**不重新分发**模型二进制文件。
+- **桌面小人图片**：`pet/assets/reference.png`（原图）与 `pet/assets/character.png`（去白底版）来自用户提供的参考图，仅按用户要求用于本项目桌面小人，**不适用本项目的 MIT 许可**；如再分发请自行确认素材来源与授权。
 - **语音交互边界**：唤醒词检测和转写在本机完成，麦克风原始音频不上传；提交给 DSH 的文字会交给已配置的模型服务处理。最终回复的摘要由 DSH `textToSpeech` 在线合成（若不可用则回退本机 Windows SAPI）。隐私与数据流向详见 [docs/DETAIL.zh.md](docs/DETAIL.zh.md)。
 
 ## 已知限制
@@ -316,3 +321,4 @@ node --test tests/plugin/*.test.mjs
 - 不支持 Linux/macOS 的本地朗读/提示音回退；没有做跨设备、多用户或并发多个语音会话的验证。
 - `DSH Desktop` 重启后的自动加载依赖 profile 中已安装的 bundle；本仓库不包含任何个人 profile 配置。
 - 桌面小人用 Windows PowerShell 5.1 + WPF 实现，仅支持 Windows；全屏独占游戏/某些全屏 UWP 应用可能盖住置顶窗口；多显示器时默认在主屏右下角，拖动到副屏后的恢复位置以 WPF 逻辑像素保存。
+- “退下吧”打断词在已唤醒阶段只要出现在语音里就会触发（包括句子中或旁人说话）；如果正在朗读的回复文本本身包含“退下吧”，该次播报会关闭打断监听以防自回声，播完后恢复；若回复播放音量完全盖住人声，仍可能漏检。

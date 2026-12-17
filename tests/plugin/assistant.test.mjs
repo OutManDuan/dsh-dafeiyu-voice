@@ -72,6 +72,9 @@ class FakeBridge {
     this.ready = false
     for (const waiter of [...this.pending.values()]) waiter.reject(new VoiceError('helper-exited', '语音 helper 已退出'))
   }
+  rejectAllPending(reason) {
+    for (const waiter of [...this.pending.values()]) waiter.reject(reason instanceof Error ? reason : new VoiceError('cancelled', 'cancelled'))
+  }
   async shutdown() {
     this.shutdownCalls += 1
     this.running = false
@@ -806,4 +809,70 @@ test('the reply speech phase is explicit: state=speaking while audio is produced
   assert.equal(after.state, 'active')
   assert.equal(after.processing, false)
   assert.equal(after.lastSpeakEngine, 'textToSpeech')
+})
+
+test('“退下吧” during DSH processing cancels the wait, speaks nothing, and returns to listening', async (t) => {
+  const h = makeHarness(t, { readAloud: makeReadAloud() })
+  const task = h.query('请帮我仔细写一篇长文章')
+  await waitUntil(() => h.controller.prompts.length === 1 && h.assistant.current?.waiter)
+  assert.equal(h.statusFile().state, 'processing')
+  assert.equal(h.statusFile().processing, true)
+
+  h.assistant.handleHelperMessage({ type: 'sleep', reason: 'dismissed' })
+  const result = await task
+  assert.equal(result.ok, false)
+  assert.equal(result.dismissed, true)
+  const status = h.statusFile()
+  assert.equal(status.state, 'listening')
+  assert.equal(status.processing, false)
+  assert.equal(status.lastError, null)
+  assert.equal(status.lastErrorCode, null)
+  assert.equal(h.sentTypes().filter(type => type === 'listen').length, 0, 'must not re-enter the dialogue session')
+  assert.equal(h.sentTypes().filter(type => type === 'speak' || type === 'say').length, 0)
+  assert.ok(h.events().some(event => event.type === 'query/dismissed'))
+  assert.ok(h.events().some(event => event.type === 'sleep' && event.reason === 'dismissed'))
+  assert.equal(h.events().filter(event => event.type === 'error').length, 0)
+})
+
+test('“退下吧” during TTS synthesis aborts before any audio or SAPI fallback is sent', async (t) => {
+  const h = makeHarness(t, { readAloud: makeReadAloud() })
+  h.assistant.speech = {
+    synthesizeReply({ signal }) {
+      return new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason ?? new Error('aborted')), { once: true })
+      })
+    },
+  }
+  h.autoReply({ replyText: '这是一段准备朗读的回复。' })
+  const task = h.query('测试打断合成')
+  await waitUntil(() => h.statusFile().state === 'speaking')
+  h.assistant.handleHelperMessage({ type: 'sleep', reason: 'dismissed' })
+  const result = await task
+  assert.equal(result.ok, false)
+  assert.equal(result.dismissed, true)
+  assert.equal(h.statusFile().state, 'listening')
+  assert.equal(h.statusFile().processing, false)
+  assert.equal(h.sentTypes().filter(type => type === 'speak' || type === 'say').length, 0)
+  assert.equal(h.events().filter(event => event.type === 'error').length, 0)
+})
+
+test('“退下吧” while the reply is playing rejects speak_done wait and returns to listening', async (t) => {
+  const h = makeHarness(t, { readAloud: makeReadAloud() })
+  h.bridge.autoDone = false
+  h.autoReply({ replyText: '我正在说一段话。' })
+  const task = h.query('测试打断播报')
+  await waitUntil(() => h.statusFile().state === 'speaking' && h.bridge.pending.size === 1)
+  const speakMessage = h.bridge.sent.find(message => message.type === 'speak')
+  assert.ok(speakMessage)
+  assert.equal(speakMessage.spoken_text, '我正在说一段话。')
+
+  h.assistant.handleHelperMessage({ type: 'sleep', reason: 'dismissed' })
+  const result = await task
+  assert.equal(result.ok, false)
+  assert.equal(result.dismissed, true)
+  assert.equal(h.bridge.pending.size, 0)
+  assert.equal(h.statusFile().state, 'listening')
+  assert.equal(h.statusFile().processing, false)
+  assert.equal(h.sentTypes().filter(type => type === 'listen').length, 0)
+  assert.equal(h.events().filter(event => event.type === 'error').length, 0)
 })

@@ -4,12 +4,12 @@
 
 本页记录发布到 GitHub 前的最终验证结果。完整的 helper 测试细节见 [tests/audio/TEST_REPORT.md](../tests/audio/TEST_REPORT.md)。
 
-## 1. 自动测试（0.3.0：Node 90/90；音频 28/28 于 18:28–18:29 通过）
+## 1. 自动测试（0.4.0：Node 93/93；音频 30/30 于 21:01–21:03 通过）
 
 | 套件 | 结果 | 说明 |
 | --- | --- | --- |
-| `node --test tests/plugin/*.test.mjs` | **90/90 通过** | 配置归一化、摘要提取预算、简洁口播、`lastReply` 原文保留、prompt 段范围与注销、回复期 `state=speaking`、桌面小人状态映射/进程参数/停用关闭/意外退出重启、会话路由、回复等待、朗读回退、桥接进程等 |
-| `tests/audio/run_tests.py` | **28/28 通过，`SUITE_EXIT=0`** | core 12、离线 KWS+SenseVoice 4、NDJSON 协议 7、真实播放/SAPI/取消 1、真实扬声器→麦克风回环 4；分组用时 0.8 / 9.8 / 32.8 / 13.5 / 88.5 秒 |
+| `node --test tests/plugin/*.test.mjs` | **93/93 通过** | 配置归一化、摘要提取预算、简洁口播、`lastReply` 原文保留、prompt 段范围与注销、回复期 `state=speaking`、处理中/合成中/播报中“退下吧”取消路径、桌面小人状态映射/进程参数/停用关闭/意外退出重启、会话路由、回复等待、朗读回退、桥接进程等 |
+| `tests/audio/run_tests.py` | **30/30 通过，`SUITE_EXIT=0`** | core 13、离线 KWS+SenseVoice 4、NDJSON 协议 7、真实播放/SAPI/取消 1、真实扬声器→麦克风回环 5；分组用时 0.9 / 11.9 / 44.3 / 17.4 / 118.5 秒 |
 
 > 真实回环测试依赖现场声学环境，运行时需要先禁用 DSH 里的语音插件，避免争用麦克风。安静环境下最终全量运行通过；日常改动建议同时跑 `--no-device` 作为不依赖声卡的稳定子集。
 
@@ -50,25 +50,45 @@
 - **退出清理**：跟踪并等待提示音线程结束后再关闭 PortAudio，修复关闭瞬间偶发堆损坏（`0xC0000374`）退出码异常。
 - **简洁口播的降级路径**：`textToSpeech` 不可用时回退到 helper SAPI，同样只朗读摘要文本（不再是全文）；插件停用/`dispose()` 时会注销 prompt 段并停止 helper。
 
-## 5. 桌面小人（0.3.0 新增，18:44–18:45 实机验证）
+## 5. 桌面小人接入（0.3.0 初版，18:44–18:45 实机验证；0.4.0 已改用原图）
 
-- **形象**：以用户提供的蓝发女仆参考图为原型，重新绘制成原创 Q 版角色（深蓝长发/青色发尾、蓝色大眼、白色蕾丝女仆头饰、蓝色蝴蝶结、蓝白女仆装、呆毛）；参考原图未复制进仓库。精灵由 `tools/make_pet_sprites.py` 程序化绘制并 3× 超采样，生成 8 张 480×480 RGBA 帧和 `docs/pet-states-preview.png`。
+- **形象（历史）**：0.3.0 曾根据参考图重新绘制 Q 版角色；用户反馈重绘不好看后，0.4.0 已删除所有重绘精灵和生成脚本，改为直接使用原图（见第 6 节）。
 - **接入**：插件启用时由 `lib/desktop-pet.js` 启动 `pet/desktop_pet.ps1`（Windows PowerShell 5.1 + WPF，无需新依赖）。实测 PowerShell 进程父进程为 DSH Host，窗口出现在主屏右下角，透明无边框、不显示在任务栏；`runtime/pet.log` 记录 `state -> starting` → `idle (listening)`。插件停用后 `desktop_pet.ps1` 与 `voice_helper.py` 进程均消失，无残留。
 - **真实语音状态链路**：18:44:54 唤醒 → `waiting (active)`；18:45:01 提交问题 → `working (processing)`；18:45:02 收到回复开始朗读 → `replying (speaking)`；18:45:05 播报完毕 → `waiting (active)`。期间截图确认画面分别为「等待中 / 在听 · 说完请带 over」「回复中 / 正在为你朗读回复」，待命截图为「待命中 / 不工作 · 喊“大肥鱼”唤醒」。
 - **显式 speaking 阶段**：收到最终 `assistant/message` 后、开始合成/播放前，插件把 `runtime/status.json` 的 `state` 写为 `speaking`，播完在 `finally` 回到 `active`；新增单元测试在合成 Promise 暂停时断言 `state=speaking`，释放后回到 `active`。
 - **小人自身状态**：用模拟 `status.json` 将状态依次设为 `listening/active/processing/speaking/fatal`，`pet.log` 在 1 秒内依次记录 `idle/waiting/working/replying/error`；截取桌面右下角画面并目视核对四种主要状态与错误状态。
 - **已有测试**：新增 `desktop-pet.test.mjs`（状态映射、PowerShell 参数、`desktopPet=false`/非 Windows/缺脚本跳过、隐藏启动与 stdout 事件、停用 kill、异常退出自动重启）和 `speaking` 阶段测试，共使 Node 测试从 84 增至 90，全部通过。
 
-## 6. 安装/启用状态
+## 6. 0.4.0：原图桌面小人与全局“退下吧”打断（20:49–21:03 实机）
+
+### 6.1 桌面小人直接使用参考图
+
+- 按用户要求，不再自行绘制角色。用户提供的 600×600 BMP 原图保存为 `pet/assets/reference.png`；`tools/make_pet_art.py` 仅去除白色背景（清除 7 个 RGB≥250 的连通近白区域，包括呆毛环内与发丝间的封闭白洞；再清理 2 像素抗锯齿亮边），生成透明背景 `pet/assets/character.png`。旧 `make_pet_sprites.py` 与 8 张重绘表情帧已删除。
+- `pet/desktop_pet.ps1` 直接显示 `character.png`；状态切换改为不同颜色的柔光晕、气泡、呼吸/轻快摆动与回复中气泡声波条。预览截图确认待命中（蓝灰）、等待中（青）、工作中（琥珀）、回复中（绿）均显示的是用户的原图。
+- 截图仍由真实桌面窗口裁剪：模拟 `status.json` 驱动 `listening → active → processing → speaking`，`pet.log` 记录同步切换；随后插件启用时由 DSH Host 启动的 pet 进程（父进程为 DSH Host）在右下角显示原图版本。
+
+### 6.2 全局“退下吧”打断
+
+- helper 加载第二个独立 KWS 关键词 `t uì x ià b a @退下吧`，在任何已接管阶段（`awake`、`session`、`processing`、`muted`、`speaking`）持续监听；命中后用最近 3.0 s pre-roll 跑 SenseVoice 确认（`contains_dismiss_phrase`/`is_sleep_command`），确认后 `sleep(dismissed)`，同时取消当前播报 job、`listen_pending` 与采集状态，立即播放退下音并回 `listening`。纯待命 `listening` 阶段不响应“退下吧”。
+- **自回声保护**：插件发送 `speak` 时附带 `spoken_text`（本次朗读文本）；helper 若发现该文本含“退下吧”，仅在该次播报期间忽略关键词命中，避免朗读该词时自己退下。不含该词的普通回复仍可被用户中途打断。
+- **插件取消**：`sleep(dismissed)` 在 `processing` 时进入新增的 `#interruptForDismiss()`：取消回复 waiter、abort DSH 请求与语音合成控制器、`bridge.rejectAllPending()` 解除 `speak_done` 等待、立刻把状态置为 `listening`；`finally` 不再发送 `listen(session)`，不写 error、不播失败提示。若在 TTS 合成阶段被取消，直接抛出 dismissed，不回退 SAPI。
+- **Node 单测**：新增处理中取消（不重入 session、不播报、不报 error）、TTS 合成中止（不回退/不发音频）、播报等待被拒（`rejectAllPending` 清空等待、speak 带 `spoken_text`）三组测试；Node 测试从 90 增至 93，全部通过。
+- **音频回环**：新增 `test_dismiss_interrupts_busy_and_speaking_loopback`（base Python）：(1) 唤醒后发送 `mute(processing)` 再播放“退下吧。”→ **2.32 s** 后收到 `sleep(dismissed)`（含语音播放本身约 1.4 s），无 query，随后 `status listening detail=sleep`；(2) 发送 5.0 s 静音调 `speak` 进入播报，播放“退下吧。”→ **2.29 s** 被打断，5.0 s 播报提前结束、不产生 `speak_done`，回 `listening`。core 新增加关键词短语/拼音构造测试，音频测试从 28 增至 30，21:01–21:03 全量通过 `SUITE_EXIT=0`。
+- **实机（真实插件）**：
+  - 20:57:29 唤醒；20:57:36 提交“请写一篇大约五百字的短文”，状态 `processing`；随即通过真实扬声器说“退下吧。”→ 20:57:40 记录 `sleep(dismissed)` 与 `query/dismissed`；状态 `listening`、`processing=false`，`lastErrorCode` 为空，`lastReply` 为空（没等回复也没朗读）；桌面小人日志 `working → idle`。
+  - 20:57:51 再次唤醒；20:57:59 提交“请写一篇三百字左右的杭州介绍”；20:58:08 收到 407 字符回复并进入 `state=speaking`（正在合成）；此时播放“退下吧。”→ 20:58:12 记录 `sleep(dismissed)`/`query/dismissed`，回到 `listening`；`lastSpokenAt`、`lastSpeakEngine` 仍为空，没有 `speak` 事件（未等合成/播报完成即取消）；小人日志 `replying → idle`。
+
+## 7. 安装/启用状态
 
 - 本地以目录 bundle 方式安装到 DSH profile `desktop`，`plugin_manager install_bundle` 返回 `application: applied`、无 warnings；重新启用后 helper 以基础 Python 启动、`ready: true`、状态 `listening`。
 - 最终配置 `cordis.patch.yml` 的 `config` 为 `{}`；helper 的 Python 可执行文件由 `.venv/pyvenv.cfg` 中的基础解释器自动探测（也可用 `pythonPath` 或 `DAFEIYU_PYTHON` 覆盖）。
 - 本机验证结束后，插件已重新启用，helper 等待下一次「大肥鱼」唤醒；`runtime/` 是本地运行产物，不随 Git 仓库提交。
 
-## 7. 未覆盖与注意事项
+## 8. 未覆盖与注意事项
 
 - 没有完整退出并重启 DSH Desktop 后再验证；也没有在其它 Windows 机器、Linux 或 macOS 上验证。
 - 没有用真人录音机器批量抽测口音、距离、噪声；回环测试使用合成语音。实际识别受麦克风增益和环境影响。
 - 模型、Python 依赖与 DSH 账号登录状态不在仓库内；换机器需要重新运行 `tools/setup.ps1` 并完成 DSH 登录/插件安装。
 - `conciseReplies: false` 的全文朗读回退链由单元测试覆盖，默认简洁模式的实机验证如上。
 - 桌面小人的拖动保存位置与右键「回到右下角」由 WPF 事件实现；本轮没有通过自动化指针实际拖拽/右键点击（CUA 系统输入在本会话不可用），只验证了窗口渲染、状态切换、关闭清理和单元测试。全屏独占应用覆盖置顶窗口的行为未测试。
+- 全局“退下吧”监听需要用户语音能被麦克风拾取；若播报音量盖住人声可能漏检。ASR 异常时按 KWS 命中直接执行；待命 `listening` 阶段不响应，只响应唤醒词。正在朗读的回复自身包含“退下吧”时，该次播报会暂停关键词打断以防自回声。

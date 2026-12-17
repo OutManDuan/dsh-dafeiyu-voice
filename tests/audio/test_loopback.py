@@ -360,6 +360,78 @@ class LoopbackTests(unittest.TestCase):
         print(f"[loopback-C] PASS; stdout JSON lines={len(helper.raw_stdout_lines)}")
         self._print_diagnostics(helper)
 
+    def test_dismiss_interrupts_busy_and_speaking_loopback(self) -> None:
+        """“退下吧” must dismiss immediately while processing/muted and during spoken reply."""
+        helper = HelperProc(["--session-idle-timeout", "20"], python_exe=BASE_PYTHON, debug=True)
+        self.addCleanup(helper.terminate)
+        helper.wait_ready(timeout=30.0)
+        self._wait_status(helper, "listening", timeout=2.0)
+
+        # ---- (1) while the plugin is processing / helper is muted ----
+        wake_audio, wake_sr = _load_fixture("wake_only.wav")
+        _play_wav(wake_audio, wake_sr)
+        wake = helper.wait_for(lambda e: e.get("type") == "wake" and e.get("mode") == "session", timeout=8.0)
+        self.assertEqual(wake.get("mode"), "session")
+        self._wait_status(helper, "session", detail="waiting_for_over", timeout=5.0)
+        helper.send({"type": "mute", "reason": "processing"})
+        self._wait_status(helper, "muted", timeout=2.0)
+        time.sleep(0.25)
+        time.sleep(0.15)
+        sleep_audio, sleep_sr = _load_fixture("sleep_only.wav")
+        dismiss_started = time.monotonic()
+        _play_wav(sleep_audio, sleep_sr)
+        muted_events: list[dict] = []
+        dismissed = helper.wait_for(
+            lambda e: e.get("type") == "sleep" and e.get("reason") == "dismissed",
+            timeout=6.0,
+            collect=muted_events,
+        )
+        muted_elapsed = time.monotonic() - dismiss_started
+        self.assertFalse(any(e.get("type") == "query" for e in muted_events), muted_events)
+        self._wait_status(helper, "listening", detail="sleep", timeout=2.0)
+        print(
+            f"[loopback-D] muted/processing dismiss -> sleep(dismissed) in {muted_elapsed:.2f}s from playback start; "
+            f"events={muted_events}"
+        )
+
+        # ---- (2) while a long spoken reply is actively playing ----
+        time.sleep(0.35)
+        _play_wav(wake_audio, wake_sr)
+        helper.wait_for(lambda e: e.get("type") == "wake" and e.get("mode") == "session", timeout=8.0)
+        self._wait_status(helper, "session", detail="waiting_for_over", timeout=5.0)
+        time.sleep(0.3)
+        # A long quiet tone keeps the helper in its speaking playback path without
+        # containing any speech that could be mistaken for the dismiss keyword.
+        long_tone = pcm_tone_base64(24000, 5.0, freq=330.0, peak=0.012)
+        helper.send({"type": "speak", "id": "long-reply", "pcm": long_tone, "sample_rate": 24000})
+        self._wait_status(helper, "speaking", timeout=2.0)
+        time.sleep(0.45)
+        speaking_started = time.monotonic()
+        _play_wav(sleep_audio, sleep_sr)
+        speaking_events: list[dict] = []
+        helper.wait_for(
+            lambda e: e.get("type") == "sleep" and e.get("reason") == "dismissed",
+            timeout=8.0,
+            collect=speaking_events,
+        )
+        speaking_elapsed = time.monotonic() - speaking_started
+        self.assertLess(speaking_elapsed, 5.0, "dismiss should interrupt the 5s reply, not wait for it")
+        self.assertFalse(
+            any(e.get("type") == "speak_done" and e.get("id") == "long-reply" for e in speaking_events),
+            speaking_events,
+        )
+        self._wait_status(helper, "listening", detail="sleep", timeout=2.0)
+        print(
+            f"[loopback-D] speaking dismiss -> sleep(dismissed) in {speaking_elapsed:.2f}s "
+            f"(5.0s reply aborted); events={speaking_events}"
+        )
+
+        helper.send({"type": "shutdown"})
+        self.assertEqual(helper.wait_exit(5.0), 0)
+        helper.assert_stdout_pure_json()
+        print(f"[loopback-D] PASS; stdout JSON lines={len(helper.raw_stdout_lines)}")
+        self._print_diagnostics(helper)
+
     def test_low_integrity_listen_and_speak_pcm(self) -> None:
         """按默认 .venv\\Scripts\\python.exe 启动（本机为 Low 完整性）验证监听与 PCM 播放。
 

@@ -14,22 +14,22 @@
 .\.venv\Scripts\python.exe -X utf8 tests\audio\run_tests.py --no-device
 ```
 
-## 最新一次完整运行（18:28–18:29；日志已刷新）
+## 最新一次完整运行（0.4.0，21:01–21:03；日志已刷新）
 
 ```
-PASS     0.8s  core 纯函数单测                     （12 tests）
-PASS     9.8s  offline KWS+SenseVoice               （4 tests）
-PASS    32.8s  NDJSON 协议                          （7 tests，--no-playback）
-PASS    13.5s  真实播放 + SAPI say + 取消             （1 test）
-PASS    88.5s  真实扬声器→麦克风回环                   （4 tests）
-全部通过                                           （共 28 tests，SUITE_EXIT=0）
+PASS     0.9s  core 纯函数单测                     （13 tests）
+PASS    11.9s  offline KWS+SenseVoice               （4 tests）
+PASS    44.3s  NDJSON 协议                          （7 tests，--no-playback）
+PASS    17.4s  真实播放 + SAPI say + 取消             （1 test）
+PASS   118.5s  真实扬声器→麦克风回环                   （5 tests）
+全部通过                                           （共 30 tests，SUITE_EXIT=0）
 ```
 
-> 之前加入就绪音/确认音时也做过全量回环（23 项，当时旧对话协议）；改版为 over/退下吧协议后测试数量为 28 项，全部通过。
+> 0.4.0 在原 28 项基础上增加 `contains_dismiss_phrase`/关键词构造纯函数测试与“处理中/播报中‘退下吧’立即打断”回环测试，共 30 项。
 
 ## 关键证据
 
-### 1. 文本解析（纯函数，12 项）
+### 1. 文本解析（纯函数，13 项）
 
 - `大肥鱼今天天气怎么样？over.` → `had_over=True`、`content='今天天气怎么样？'`
 - `大肥鱼请帮我查一下明天北京的天气over。` → `content='请帮我查一下明天北京的天气'`
@@ -56,7 +56,7 @@ PASS    88.5s  真实扬声器→麦克风回环                   （4 tests）
 
 - `say(real SAPI Huihui) -> speak_done`: 2.72 s；`speak` 0.80 s PCM → 1.17 s；新 `speak` 取消旧播报后新请求 0.76 s 完成且旧 id 无迟到 `speak_done`；播报中 `shutdown` 0.66 s 内退出 0。
 
-### 5. 真实扬声器→麦克风回环（4 项，约 91 s）
+### 5. 真实扬声器→麦克风回环（5 项）
 
 **A. 一句式带 over（base Python）**
 
@@ -83,6 +83,12 @@ PASS    88.5s  真实扬声器→麦克风回环                   （4 tests）
 
 - 带 over 的一句式 query 正常；0.50 s PCM `speak_done` 0.99 s；`listen(session)` 后 1.8 s 静默无自触发。
 - `say` 在 Low 下按预期发出非致命 `say_failed` error + 对应 `speak_done`（不崩溃），之后 `listen` 回被动监听。
+
+**F. 全局“退下吧”打断（base Python）**
+
+- 唤醒进入 session 后发送 `mute(reason=processing)` 模拟插件等待回复；播放 `sleep_only.wav`（“退下吧。”）→ 从开始播放到收到 `sleep(reason=dismissed)` 约 2.32 s（含测试语音本身约 1.4 s），无 query，随后 `status listening detail=sleep`。
+- 再次唤醒，发送 5.0 s 静音调 `speak` 进入 `speaking`；播放“退下吧。”→ 约 2.29 s 收到 `sleep(dismissed)`，5.0 s 播报被提前取消且不产生 `speak_done`，回到 `listening`。
+- 打断关键词由独立的 `KeywordSpotter`（`t uì x ià b a @退下吧`）触发，命中后用最近 3.0 s 音频的 SenseVoice 原文确认（`contains_dismiss_phrase`）；播报文本含“退下吧”时通过 `spoken_text` 开启自回声保护。
 
 ## 环境问题与处理
 

@@ -145,6 +145,17 @@ class WakeWordTests(unittest.TestCase):
             with self.subTest(raw=raw):
                 self.assertFalse(core.parse_utterance(raw, "大肥鱼").sleep)
 
+    def test_dismiss_keyword_monitor_phrase_and_tokens(self) -> None:
+        # The always-armed interrupt monitor fires when “退下吧” appears anywhere.
+        for raw in ("退下吧。", "大肥鱼，退下吧", "你先退下吧，别说了", "退下 吧！"):
+            with self.subTest(raw=raw):
+                self.assertTrue(core.contains_dismiss_phrase(raw))
+        for raw in ("退下", "先不要退下", "over。", ""):
+            with self.subTest(raw=raw):
+                self.assertFalse(core.contains_dismiss_phrase(raw))
+        line = core.build_keyword_line(core.DISMISS_KEYWORD)
+        self.assertEqual(line, "t uì x ià b a @退下吧")
+
 
 class AudioMathTests(unittest.TestCase):
     def test_resample_lengths(self) -> None:

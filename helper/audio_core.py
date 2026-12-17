@@ -240,6 +240,7 @@ _SLEEP_PHRASES = frozenset({
     "不用了退下吧",
     "退下吧退下",
 })
+DISMISS_KEYWORD = "退下吧"
 
 
 def _compact_for_command(text: str) -> str:
@@ -278,6 +279,17 @@ def strip_over_terminator(text: str) -> tuple[str, bool]:
 def is_sleep_command(text: str) -> bool:
     """Whether the complete utterance is the local dismiss command “退下吧”."""
     return _compact_for_command(text) in _SLEEP_PHRASES
+
+
+def contains_dismiss_phrase(text: str) -> bool:
+    """Whether ``text`` contains the three-character interrupt phrase “退下吧”.
+
+    Used by the always-armed dismissal keyword monitor: unlike
+    :func:`is_sleep_command` (which still guards the normal session ASR
+    checkpoint), the interrupt monitor fires as soon as the phrase appears
+    anywhere in the utterance, even if the assistant is busy or speaking.
+    """
+    return DISMISS_KEYWORD in _compact_for_command(text)
 
 
 def parse_utterance(raw: str, wake: str | Sequence[str]) -> UtteranceParse:

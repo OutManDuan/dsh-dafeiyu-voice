@@ -38,8 +38,8 @@
 | `ready` | `{"type":"ready","input_device":"麦克风 ... (index 1)","output_device":"扬声器 ... (index 5)","wake":"大肥鱼"}` | 模型加载、输入流启动、噪声校准完成且就绪音结束后发一次；此时开始被动 KWS 监听 |
 | `status` | `{"type":"status","state":"listening","detail":"ready"}` | 可选状态提示；`state` ∈ `listening`（被动等唤醒）/ `awake`（唤醒词命中后收集）/ `session`（对话中，等带 over 的发言）/ `muted` / `processing` / `speaking` |
 | `wake` | `{"type":"wake","mode":"session"}` 或 `{"type":"wake","mode":"one_shot"}` | 唤醒词经 ASR 校验成功。`session`：纯唤醒、只说了部分内容未带 over、或空 over；`one_shot`：唤醒+内容+over 在同一段，随后立即发 `query(mode="one_shot")` |
-| `query` | `{"type":"query","text":"今天天气怎么样？","raw":"大肥鱼今天天气怎么样？over.","mode":"one_shot"}` | **只在听到末尾 over/OVER 后发**。`text` 是去掉唤醒词、over 和多余标点后的最终问题；`raw` 是完整 ASR 原文；`mode` 为 `one_shot`（唤醒后一次说完）或 `followup`（对话模式中的一段，含补说 over 的累计内容）。发出后 helper 进入 `processing` 并忽略麦克风，直到 `listen` |
-| `sleep` | `{"type":"sleep","reason":"dismissed"}` | 本次对话结束。`dismissed`：听到了完整“退下吧”指令（可带 over）；`idle_timeout`：静默超时自动退下。发出后 helper 处于只等“大肥鱼”的被动监听（同时会发 `status listening detail=sleep`）。**不会发 query** |
+| `query` | `{"type":"query","text":"今天天气怎么样？","raw":"大肥鱼今天天气怎么样？over.","mode":"one_shot"}` | **只在听到末尾 over/OVER 后发**。`text` 是去掉唤醒词、over 和多余标点后的最终问题；`raw` 是完整 ASR 原文；`mode` 为 `one_shot`（唤醒后一次说完）或 `followup`（对话模式中的一段，含补说 over 的累计内容）。发出后进入 `processing`；普通语音收集暂停，但**全局“退下吧”打断监听仍开启** |
+| `sleep` | `{"type":"sleep","reason":"dismissed"}` | 本次对话结束。`dismissed`：全局打断监听在任意已唤醒阶段（等待、处理中、播报中）确认听到“退下吧”；或普通会话检查点确认完整退下指令；`idle_timeout`：静默超时自动退下。发出前已停止正在进行的播报/播报等待，发出后 helper 处于只等“大肥鱼”的被动监听（同时会发 `status listening detail=sleep`）。**不会发 query**。被打断的 `speak`/`say` 不再发 `speak_done`，插件必须取消对应等待 |
 | `speak_done` | `{"type":"speak_done","id":"utt-1"}` | 对应播报已结束（成功或失败后用于解除等待，见下） |
 | `error` | `{"type":"error","message":"empty_utterance: over 前没有识别到内容，请重新说","fatal":false}` | 非致命：空 over、无 over 超过 45 s、ASR 失败、非法指令、播报失败等；致命：模型/启动错误，随后进程退出 |
 
@@ -49,9 +49,9 @@
 
 | type | 字段 | 行为 |
 |---|---|---|
-| `speak` | `id`（非空字符串）、`pcm`（base64 s16le 单声道 PCM）、`sample_rate`（8000..96000 整数，默认 24000） | 立刻进入 `speaking` 并屏蔽麦克风；PCM 转 float32/int16 经 sounddevice 播放；播完发对应 `speak_done`。空 PCM 合法（立即完成）。输出设备不接受采样率时自动重采样到设备默认采样率重试。 |
+| `speak` | `id`（非空字符串）、`pcm`（base64 s16le 单声道 PCM）、`sample_rate`（8000..96000 整数，默认 24000）、`spoken_text`（可选字符串） | 立刻进入 `speaking`；普通语音收集暂停，但全局“退下吧”打断监听继续。PCM 转 float32/int16 经 sounddevice 播放；播完发对应 `speak_done`。空 PCM 合法（立即完成）。输出设备不接受采样率时自动重采样到设备默认采样率重试。`spoken_text` 是本次朗读文本，仅用于自回声保护：若其中含“退下吧”，本次播报期间忽略关键词命中（避免朗读到该词时把自己退下）；不含时用户可在播报中随时用“退下吧”打断 |
 | `say` | `id`、`text`（非空字符串）、`voice`（默认 `zh-CN`） | 离线兜底：把文本写入临时 UTF-8 文件，由固定 PowerShell 脚本通过环境变量路径读取，用 `System.Speech` 合成 WAV 后播放，完成发 `speak_done`。用户文本不拼入命令行。失败发非致命 `error`（`say_failed:`）并仍发对应 `speak_done(id)`。`--no-playback` 下跳过合成与播放但仍发 `speak_done`。 |
-| `mute` | `reason`（可选字符串） | 清空采集缓冲，取消当前端点收集，状态 `muted` 并忽略输入；不会打断正在进行的播报。 |
+| `mute` | `reason`（可选字符串） | 清空采集缓冲，取消当前端点收集，状态 `muted`；普通语音被忽略，但全局“退下吧”打断监听仍开启，不会打断正在进行的播报。 |
 | `listen` | `mode` 可选：`"wake"`（默认）或 `"session"` | `wake`：清空缓冲并新建 KWS 流，约 180 ms settle 后回到被动等待“大肥鱼”。`session`：进入/恢复对话模式（不需要唤醒词；每段发言以 over 结束），约 180 ms settle。若正在播报，则延后到播报完成、`speak_done` 之后执行。未知 mode 发非致命 error 并按 `wake` 处理。 |
 | `shutdown` | 无 | 取消播报、关闭输入流并退出（exit 0）。 |
 
@@ -67,8 +67,18 @@
 
 1. **末尾 over**：去掉末尾空白/标点后，检查不区分大小写的 `over`（也兼容常见音译：`欧文`、`欧弗`、`奥弗`、`欧沃`、`欧维`）。SenseVoice 常在中文和 over 间不写空格（如 `今天天气怎么样over。`），所以允许前面是中文；但如果 `over` 前紧挨着 ASCII 字母（例如 `discover`、`moreover`），不算结束词。句中的 over（如“over the river”）不会被当作结束词。
 2. **可选前导唤醒词**：按无声调音节匹配开头附近的“大肥鱼/同音字”（最多约 3 个音节/token）；去掉后得到内容。
-3. **清理**并判断“退下吧”：去掉空白和标点后**完全等于**以下之一才算退下指令：`退下`、`退下吧`、`先退下吧`、`你先退下吧`、`请你退下吧`、`你可以退下吧`、`好了退下吧`、`没事了退下吧`、`不用了退下吧`、`退下吧退下`。带其他词语（如“他让我退下吧”）不算；“退下吧”可以在末尾带 over，也可以不带 over。
+3. **清理**并判断普通会话检查点的“退下吧”：去掉空白和标点后**完全等于**以下之一才算退下指令：`退下`、`退下吧`、`先退下吧`、`你先退下吧`、`请你退下吧`、`你可以退下吧`、`好了退下吧`、`没事了退下吧`、`不用了退下吧`、`退下吧退下`。这条规则用于会话检查点的 ASR 结果；全局打断监听则只要听到三个字“退下吧”（可出现在更长的句子里）就会触发，详见下一节。“退下吧”可以在末尾带 over，也可以不带 over。
 4. `had_over` 只表示检测到末尾 over；`sleep` 表示内容是退下指令。
+
+## 全局“退下吧”打断监听
+
+- helper 启动时额外加载一个独立的 `KeywordSpotter`，关键词为 `t uì x ià b a @退下吧`（复用同一个 KWS 模型与 tokens；`audio_core.build_keyword_line(core.DISMISS_KEYWORD)`）。
+- 当处于**已唤醒/已接管**阶段（`awake`、`session`、`processing`、`muted`、`speaking` 或存在播报 job）时，每 100 ms 麦克风音频在进入普通状态机前先送入该 KWS；纯 `listening`（只等唤醒词）阶段不处理，避免日常说话误触。
+- 命中后用最近 3.0 s 的 pre-roll 跑一次 SenseVoice 校验：`core.contains_dismiss_phrase(raw)`（归一化空白/标点后包含“退下吧”）或 `core.is_sleep_command(raw)` 即确认；ASR 异常时按 KWS 命中执行。校验不通过则重置 KWS 流，不打断。
+- **自回声保护**：如果当前正在播报，且 job 的 `spoken_text`/`say` 文本本身含“退下吧”，本次播报中忽略关键词命中（避免回复里念到这个词时误退下）；普通回复不含这个词，监听照常，所以用户可以在播报过程中直接打断。提示音、就绪音、确认音不含语音，也不会触发。
+- 确认后立即 `_go_to_sleep("dismissed", raw)`：停止当前播报 job（取消输出、清空 `speak_done` 等待——被打断的播报不发 `speak_done`）、取消待执行 `listen`、清空采集缓冲、恢复被动 `listening`，并发送 `sleep(reason="dismissed")` 与 `status listening detail=sleep`。插件收到后中止等待中的 DSH 请求/回复合成，不再补发 `listen(session)`。
+- 该路径不等待 `over`，也不等待 0.7 s 尾静音；实测从开始播放“退下吧。”到收到 `sleep(dismissed)` 约 2.3 s（其中测试语音本身 1.4 s），并能在 5.0 s 回复播报中途立即打断。
+- 退出/重新进入 `listening`、唤醒 KWS 命中或一次打断后会重建打断 KWS 流，避免尾音重复触发。
 
 ## 监听、over 结束与对话状态机
 
@@ -85,9 +95,9 @@
    - 是退下指令（可无 over）→ `sleep(dismissed)`，低提示音，回被动 `listening`。
    - 单段累计音频到 `--max-utterance-seconds`（默认 45 s）仍无 over → 非致命 `over_timeout`，播放提示音并清空重开 `session`。
 5. **自动退下**：`session` 中若超过 `--session-idle-timeout`（默认 30 s）没有语音/新指令，则 `sleep(idle_timeout)`，低提示音后回到被动 `listening`；未提交的草稿音频丢弃。下次必须重新说“大肥鱼”。
-6. **插件在回复后**：发 `{"type":"listen","mode":"session"}` 继续同一对话；收到 `sleep` 不再发送任何指令（helper 已回被动监听）。
+6. **插件在回复后**：发 `{"type":"listen","mode":"session"}` 继续同一对话；收到 `sleep`（包括处理中/播报中收到全局打断）后不再发送 `listen(session)`，直接回到唤醒待命。
 7. **RMS 自适应阈值**：启动用约 0.4 s 静音做噪声校准（20 ms 帧 RMS 第 30 百分位，限制 0.0003..0.04），`threshold = clamp(noise_floor * 3.5, 0.003, 0.015)`；语音收集时只用明显安静的帧缓慢更新底噪。把上限压低到 0.015 可避免长时间等待后阈值漂高、漏检轻声语音。会话中开始一段新发言要求在 100 ms 块内至少 2 个 20 ms 帧超过阈值，减少孤立噪声误触。
-8. **防自触发**：每次进入 `listening` 都丢弃缓冲并新建 KWS 流，settle 约 180 ms；提示音、确认音、播报期间不消费输入；播报结束后 `listen` 等 180 ms settle。
+8. **防自触发**：每次进入 `listening` 都丢弃缓冲并新建 KWS 流，settle 约 180 ms；提示音、确认音、播报期间不收集普通语音；播报结束后 `listen` 等 180 ms settle。独立的“退下吧”打断 KWS 在播报中仍工作，但只对不在 `spoken_text` 中的关键词及经 ASR 校验的命中生效。
 
 ## 提示音（全部在 `--no-playback` 下跳过）
 
