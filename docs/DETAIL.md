@@ -13,7 +13,7 @@ A Host-only local voice wake-word bundle for DeepSeek Harness (DSH) Desktop. Say
 - **Short voice, full text**: The detailed reply stays untouched in the session transcript (Markdown, lists, tables, and code are preserved); the voice reads only the first **one or two summary sentences**, at most about 120 characters by default. Every reply leads with a self-contained summary paragraph, then expands into the details.
 - **Dedicated voice session**: Questions go to the DSH session “大肥鱼 · 语音助手”, created or reused automatically by default. An existing session can be selected instead.
 - **Spoken replies**: By default only the first 1–2 summary sentences are read, via DSH `textToSpeech`; if unavailable, Windows Chinese SAPI is used. With `conciseReplies: false`, the full-read chain `readAloud → textToSpeech → SAPI` is used again.
-- **Desktop mascot**: Displays the user-supplied blue-haired maid reference image itself (white background and white fringe cleaned, not redrawn) and shows the phase at a glance: idle (待命中), waiting (等待中), working (工作中), replying (回复中), starting, error, or paused. It keeps only one bottom status pill plus a colored halo and a subtle breathing/wiggle motion; the character is about half the previous size. It is draggable, remembers its position, and has a right-click reset to the bottom-right corner.
+- **Desktop mascot**: Plays seven transparent mini-animations of the DeepSeek whale-girl “blue-haired little maid” (dsh-pet / aboutme-pets), one per phase: idle breathing, looking around, thinking bubbles, happy hop with hearts, big stretch, slumped sigh with sweat, and a nap. It is not redrawn and has no white background/fringe. It keeps only one bottom status pill plus a colored halo; the window is about 196×172 DIP with a character about 118 DIP (roughly half the previous size). It is draggable, remembers its position, and has a right-click reset to the bottom-right corner.
 - **Local recognition**: Wake-word detection and SenseVoice transcription run offline on this machine.
 - **Follows DSH**: Listening stops when the plugin is disabled or DSH exits; the bundle does not run as a separate persistent service.
 
@@ -52,12 +52,13 @@ Rules:
 
 When the plugin is enabled, a small mascot appears at the bottom-right of the primary screen (enabled by default):
 
-- **待命中 / Idle** (blue-grey halo): not working, only waiting for the wake phrase — `state=listening`.
-- **等待中 / Waiting** (cyan halo): the dialogue is awake and listening for your utterance / trailing `over` — `state=active`.
-- **工作中 / Working** (amber halo): the question is submitted and DSH is generating the reply — `state=processing`.
-- **回复中 / Replying** (green halo + light wiggle): the reply is being synthesized/spoken — `state=speaking`.
-- Other phases: `starting` → 启动中, `fatal` → 出错了, `stopped`/`muted` → 已暂停.
-- Only the character and a single bottom status pill are shown — no top bubble. The window is about 196×172 DIP (character about 118 DIP, roughly half the previous size). Drag the mascot to move it; the position is saved in `runtime/pet-position.json`. Right-click it →「回到右下角」to reset. Set `desktopPet: false` to hide it; it closes automatically when the plugin is disabled. State changes are logged in `runtime/pet.log`.
+- **待命中 / Idle** (blue-grey halo): plays “待机呼吸休闲” (idle breathing); not working, only waiting for the wake phrase — `state=listening`.
+- **等待中 / Waiting** (cyan halo): plays “东张西望” (looking around); the dialogue is awake and listening for your utterance / trailing `over` — `state=active`.
+- **工作中 / Working** (amber halo): plays “工作状态-思考冒泡” (thinking bubbles); the question is submitted and DSH is generating the reply — `state=processing`.
+- **回复中 / Replying** (green halo): plays “点击回应-开心跃动” (happy hop with little hearts); the reply is being synthesized/spoken — `state=speaking`.
+- **启动中 / Starting** (purple): plays “超大伸懒腰” (big stretch); **出错了 / Error** (red): plays “工作状态-垂头叹气冒汗” (slump, ✖ and sweat); **已暂停 / Paused** (grey): plays “原地小憩沉眠” (nap).
+- The animations are 144 px transparent frame strips at 12 fps: 60 frames (5 s loop) for each state except error, which is 30 frames (2.5 s loop). Only the animated character and a single bottom status pill are shown — no top bubble. The window is about 196×172 DIP (character about 118 DIP, roughly half the previous size). Drag the mascot to move it; the position is saved in `runtime/pet-position.json`. Right-click it →「回到右下角」to reset. Set `desktopPet: false` to hide it; it closes automatically when the plugin is disabled. State changes are logged in `runtime/pet.log`.
+- Attribution and terms: the animation series comes from [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet) (converted to transparent WebP spritesheets by [hunmer/aboutme-pets](https://github.com/hunmer/aboutme-pets)); see `pet/assets/sheets/README.md`. The material is non-commercial and requires upstream attribution for public derivatives; the “溟月 / whale-girl” character design is CC BY-NC-SA 4.0 and is not covered by this project's MIT licence.
 
 ## Defaults and configuration
 
@@ -89,7 +90,7 @@ By default, listening is enabled, the wake phrase is “大肥鱼”, the sessio
 - **Recognition stays on this machine**: Wake-word detection, over/“退下吧” checks, and transcription use the bundled local models (about 233 MB total, under `models/`). Runtime dependencies live in `.venv/`.
 - **No audio upload**: The plugin does not upload microphone audio to third parties. The local models only pass recognized text to the DSH session on this machine. How that session then reaches a model depends on the existing DSH configuration and account state. If DSH read-aloud uses cloud synthesis under its own settings, it handles the reply text to be spoken, not microphone recordings; the Windows SAPI fallback synthesizes locally.
 - **Runtime resources**: Models are loaded, the microphone is listened to, and the output device is used only while DSH Desktop is running and the plugin is enabled.
-- **Desktop mascot**: Runs locally in Windows PowerShell 5.1 + WPF. It only reads `runtime/status.json`; it does not access the network, screen contents, or keyboard input. The picture is the user-supplied reference with its white background removed; the character is not redrawn.
+- **Desktop mascot**: Runs locally in Windows PowerShell 5.1 + WPF. It only reads `runtime/status.json` and the bundled local transparent animation frames (`pet/assets/states`); it does not access the network, screen contents, or keyboard input. The animations come from the public dsh-pet / aboutme-pets blue-haired little maid transparent series and are not redrawn; see `pet/assets/sheets/README.md` for attribution and terms.
 - **Session history**: Questions submitted with over and final replies appear as ordinary content in “大肥鱼 · 语音助手”; draft utterances without over and dismiss commands are not sent to the assistant.
 
 ## Known limitations

@@ -1,0 +1,83 @@
+{
+  "frameSize": 144,
+  "fps": 12,
+  "sourceFrame": {
+    "width": 640,
+    "height": 360,
+    "columns": 8,
+    "rows": 15
+  },
+  "sourceStep": 2,
+  "cropBox": [
+    150,
+    10,
+    490,
+    350
+  ],
+  "source": "PC2005-cloud/dsh-pet via hunmer/aboutme-pets (pets/dsh)",
+  "states": {
+    "idle": {
+      "file": "idle.png",
+      "frames": 60,
+      "sourceAction": "待机呼吸休闲",
+      "purpose": "平静的呼吸，待命中",
+      "sourceFile": "sheets/idle.webp",
+      "sourceFrameCount": 120,
+      "sourceRows": 15
+    },
+    "waiting": {
+      "file": "waiting.png",
+      "frames": 60,
+      "sourceAction": "东张西望",
+      "purpose": "左右张望，等待说话",
+      "sourceFile": "sheets/waiting.webp",
+      "sourceFrameCount": 120,
+      "sourceRows": 15
+    },
+    "working": {
+      "file": "working.png",
+      "frames": 60,
+      "sourceAction": "工作状态-思考冒泡",
+      "purpose": "头顶冒问号，正在思考",
+      "sourceFile": "sheets/working.webp",
+      "sourceFrameCount": 120,
+      "sourceRows": 15
+    },
+    "replying": {
+      "file": "replying.png",
+      "frames": 60,
+      "sourceAction": "点击回应-开心跃动",
+      "purpose": "开心跃动、飘小爱心，回复中",
+      "sourceFile": "sheets/replying.webp",
+      "sourceFrameCount": 120,
+      "sourceRows": 15
+    },
+    "starting": {
+      "file": "starting.png",
+      "frames": 60,
+      "sourceAction": "超大伸懒腰",
+      "purpose": "伸懒腰打哈欠，启动中",
+      "sourceFile": "sheets/starting.webp",
+      "sourceFrameCount": 120,
+      "sourceRows": 15
+    },
+    "error": {
+      "file": "error.png",
+      "frames": 30,
+      "sourceAction": "工作状态-垂头叹气冒汗",
+      "purpose": "垂头叹气冒汗，出错了",
+      "sourceFile": "sheets/error.webp",
+      "sourceFrameCount": 59,
+      "sourceRows": 8
+    },
+    "paused": {
+      "file": "paused.png",
+      "frames": 60,
+      "sourceAction": "原地小憩沉眠",
+      "purpose": "闭眼打盹冒泡泡，已暂停",
+      "sourceFile": "sheets/paused.webp",
+      "sourceFrameCount": 120,
+      "sourceRows": 15
+    }
+  }
+}

@@ -9,8 +9,9 @@
 )
 
 # 大肥鱼桌面小人 —— 一个透明、无边框、置顶的 WPF 窗口，读取 runtime/status.json
-# 并显示语音助手当前是 待命/等待/工作/回复 等状态。图片直接使用用户提供的参考图
-# （tools/make_pet_art.py 去白底到 pet/assets/character.png，不重画角色）；
+# 并显示语音助手当前是 待命/等待/工作/回复 等状态。每个状态播放一张透明动画
+# （DeepSeek 鲸鱼娘「蓝毛小女仆」dsh-pet 系列，由 tools/make_pet_animations.py
+# 从 pet/assets/sheets 生成 pet/assets/states 的 60 帧横向序列）；
 # 不依赖任何第三方运行时（Windows PowerShell 5.1 自带 WPF）。
 
 $ErrorActionPreference = 'Stop'
@@ -129,17 +130,40 @@ function Get-Subtitle {
   }
 }
 
-$script:CharacterImage = $null
-function Load-PetCharacter {
-  $path = Join-Path $script:AssetsDir 'character.png'
-  if (-not (Test-Path -LiteralPath $path)) { throw "缺少桌面小人图片: $path" }
-  $bitmap = New-Object System.Windows.Media.Imaging.BitmapImage
-  $bitmap.BeginInit()
-  $bitmap.CacheOption = [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad
-  $bitmap.UriSource = New-Object System.Uri($path)
-  $bitmap.EndInit()
-  $bitmap.Freeze()
-  $script:CharacterImage = $bitmap
+$script:PetAnimations = @{}
+$script:AnimFps = 12.0
+function Load-PetAnimations {
+  $manifestPath = Join-Path $script:AssetsDir 'states\manifest.json'
+  if (-not (Test-Path -LiteralPath $manifestPath)) { throw "缺少桌面小人动画清单: $manifestPath" }
+  $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+  $frameSize = [int]$manifest.frameSize
+  $script:AnimFps = [double]$manifest.fps
+  $stateDir = Join-Path $script:AssetsDir 'states'
+  foreach ($prop in $manifest.states.PSObject.Properties) {
+    $state = [string]$prop.Name
+    $entry = $prop.Value
+    $path = Join-Path $stateDir ([string]$entry.file)
+    if (-not (Test-Path -LiteralPath $path)) { throw "缺少桌面小人动画: $path" }
+    $bitmap = New-Object System.Windows.Media.Imaging.BitmapImage
+    $bitmap.BeginInit()
+    $bitmap.CacheOption = [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad
+    $bitmap.UriSource = New-Object System.Uri($path)
+    $bitmap.EndInit()
+    $bitmap.Freeze()
+    $frameCount = [int]$entry.frames
+    if (($bitmap.PixelWidth -ne ($frameSize * $frameCount)) -or ($bitmap.PixelHeight -ne $frameSize)) {
+      throw "桌面小人动画尺寸不符: $path"
+    }
+    $frames = @()
+    for ($i = 0; $i -lt $frameCount; $i++) {
+      $rect = New-Object System.Windows.Int32Rect(($i * $frameSize), 0, $frameSize, $frameSize)
+      $crop = New-Object System.Windows.Media.Imaging.CroppedBitmap($bitmap, $rect)
+      $crop.Freeze()
+      $frames += $crop
+    }
+    $script:PetAnimations[$state] = @{ Frames = $frames }
+  }
+  Write-PetLog ('animations loaded: {0} (frames={1}, fps={2})' -f (($script:PetAnimations.Keys | Sort-Object) -join ', '), $script:PetAnimations['idle'].Frames.Count, $script:AnimFps)
 }
 
 function Apply-PetVisual {
@@ -149,6 +173,7 @@ function Apply-PetVisual {
   $script:VisualState = $VisualState
   $script:StatusObject = $Status
   $script:AnimationClock = 0.0
+  $script:FrameIndex = -1
   $script:Ui.MainText.Text = $info.Main
   $script:Ui.SubText.Text = Get-Subtitle $VisualState $Status
   $script:Ui.Pill.Background = Get-PetBrush $info.Accent
@@ -161,8 +186,10 @@ function Apply-PetVisual {
     'error' { 0.16 }
     default { 0.12 }
   }
-  $script:Ui.CharImage.Source = $script:CharacterImage
-  if ($script:CharRotate) { $script:CharRotate.Angle = 0.0 }
+  $animation = $script:PetAnimations[$VisualState]
+  if ($null -eq $animation) { throw "没有该状态的桌面小人动画: $VisualState" }
+  $script:Ui.CharImage.Source = $animation.Frames[0]
+  $script:FrameIndex = 0
   Write-PetLog ('state -> {0} ({1})' -f $VisualState, $(if ($null -ne $Status) { [string]$Status.state } else { 'no-status' }))
   Write-PetEvent 'state' $VisualState
 }
@@ -283,7 +310,7 @@ $xaml = @'
 '@
 
 try {
-  Load-PetCharacter
+  Load-PetAnimations
   $window = [System.Windows.Markup.XamlReader]::Parse($xaml)
   $script:Window = $window
   $script:Ui = @{
@@ -294,16 +321,6 @@ try {
     MainText = $window.FindName('MainText')
     SubText = $window.FindName('SubText')
   }
-  $script:Ui.CharImage.Source = $script:CharacterImage
-
-  # Animate the untouched reference illustration with a gentle breathing bob
-  # (and a small wiggle while replying) instead of redrawing different poses.
-  $script:CharTranslate = New-Object System.Windows.Media.TranslateTransform
-  $script:CharRotate = New-Object System.Windows.Media.RotateTransform
-  $transformGroup = New-Object System.Windows.Media.TransformGroup
-  $transformGroup.Children.Add($script:CharTranslate) | Out-Null
-  $transformGroup.Children.Add($script:CharRotate) | Out-Null
-  $script:Ui.CharImage.RenderTransform = $transformGroup
   $window.Width = $script:BaseWidth * $script:ScaleValue
   $window.Height = $script:BaseHeight * $script:ScaleValue
   $window.Topmost = $true
@@ -311,6 +328,7 @@ try {
 
   $script:VisualState = ''
   $script:AnimationClock = 0.0
+  $script:FrameIndex = -1
 
   # Initial position: explicit config X/Y, then a saved drag position, then bottom-right.
   $placed = $false
@@ -366,34 +384,20 @@ try {
       $t = $script:AnimationClock
       $current = $script:VisualState
       if (-not $current -or -not $script:StateInfo.ContainsKey($current)) { return }
-
-      $amplitude = switch ($current) {
-        'replying' { 1.8 }
-        'waiting' { 1.2 }
-        'working' { 0.8 }
-        'starting' { 0.6 }
-        'error' { 0.4 }
-        default { 0.9 }
+      $animation = $script:PetAnimations[$current]
+      if ($null -ne $animation) {
+        $frameCount = $animation.Frames.Count
+        if ($frameCount -gt 0) {
+          $idx = [int][Math]::Floor($script:AnimationClock * $script:AnimFps) % $frameCount
+          if ($idx -ne $script:FrameIndex) {
+            $script:FrameIndex = $idx
+            $script:Ui.CharImage.Source = $animation.Frames[$idx]
+          }
+        }
       }
-      $speed = switch ($current) {
-        'replying' { 4.8 }
-        'waiting' { 2.4 }
-        'working' { 3.4 }
-        'idle' { 1.6 }
-        default { 2.0 }
-      }
-      # Gentle breathing bob (faster when replying, slower while idle).
-      $script:CharTranslate.Y = [Math]::Sin($t * $speed) * $amplitude
       $pulse = 0.78 + 0.22 * [Math]::Sin($t * 4.2)
       $script:Ui.PulseDot.RenderTransform.ScaleX = $pulse
       $script:Ui.PulseDot.RenderTransform.ScaleY = $pulse
-
-      if ($current -eq 'replying') {
-        # Small happy wiggle; the single compact pill carries the state text.
-        $script:CharRotate.Angle = [Math]::Sin($t * 4.8) * 1.8
-      } else {
-        $script:CharRotate.Angle = 0.0
-      }
     } catch { }
   })
 

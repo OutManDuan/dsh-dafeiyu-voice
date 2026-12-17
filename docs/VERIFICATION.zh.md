@@ -84,6 +84,13 @@
 - **只留一个提示框 + 缩小**：移除顶部气泡、声波条等元素，只保留底部一条状态胶囊（主标题 + 一行说明）；窗口基础尺寸由 264×338 DIP 改为 196×172 DIP，角色显示尺寸由约 224 DIP 改为约 118 DIP（约为一半）；相应气泡/声波条相关 WPF 元素与动画已删除，保留彩色光晕、呼吸起伏和回复中的轻微摆动。
 - 重新截图生成 `docs/pet-states-preview.png`；插件重新启用后桌面出现紧凑版原图小人（`runtime/pet.log` 正常过渡 `starting → idle`）。Node 93/93 测试仍通过；音频测试逻辑未变（仍为 30/30，21:01–21:03 的全量结果）。
 
+### 6.4 透明动画差分（0.5.0，21:50–22:00）
+
+- **换用 B 系列**：用户提供的蓝发女仆参考图未在公开图库找到精确原图；确认角色是社区同人 **DeepSeek 鲸鱼娘 / 蓝色大肥鱼**。在找到的系列中，用户选了 B：`PC2005-cloud/dsh-pet` 的「蓝毛小女仆」透明动画（经 `hunmer/aboutme-pets` 转成透明 WebP 精灵表）。7 张源精灵表保存在 `pet/assets/sheets/`，各有署名/许可说明。
+- **7 个状态各一段差分动画**：`tools/make_pet_animations.py` 从上游 8 列精灵表抽帧（每隔一帧），统一裁出方形 `(150,10,490,350)`，缩放到 144×144 RGBA，排成 60 帧横向 PNG 帧条（出错 30 帧），输出 `pet/assets/states/{idle,waiting,working,replying,starting,error,paused}.png` 与 `manifest.json`。映射：待命中=待机呼吸休闲；等待中=东张西望；工作中=思考冒泡；回复中=点击回应-开心跃动；启动中=超大伸懒腰；出错了=垂头叹气冒汗；已暂停=原地小憩沉眠。
+- **WPF 播放**：`desktop_pet.ps1` 的 `Load-PetAnimations` 读 manifest，把每条帧条用 `CroppedBitmap` 切成 144 px 帧；50 ms 的动画计时器按 12 fps 推进帧，状态切换时重置到第 0 帧；不再使用上一版的静态 `character.png` 与平移/旋转叠加。日志显示 `animations loaded: error, idle, paused, replying, starting, waiting, working (frames=60, fps=12)`。
+- **预览验收**：独立 mock 状态依次切 7 个状态并截图到 `_pet_preview6`，确认画面分别为呼吸、张望、问号、爱心跃动、伸懒腰、红叉叹气、打盹，均透明无白底；同一 idle 状态间隔 250 ms 的两张截图哈希不同（`2406CA…` vs `E8FB24…`），证明帧动画在推进。重拼 `docs/pet-states-preview.png`（7 状态 + 说明卡）。文本/逻辑测试不影响；Node 93/93 通过（版本号更新到 0.5.0）。
+
 ## 7. 安装/启用状态
 
 - 本地以目录 bundle 方式安装到 DSH profile `desktop`，`plugin_manager install_bundle` 返回 `application: applied`、无 warnings；重新启用后 helper 以基础 Python 启动、`ready: true`、状态 `listening`。
