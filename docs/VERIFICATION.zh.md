@@ -78,6 +78,12 @@
   - 20:57:29 唤醒；20:57:36 提交“请写一篇大约五百字的短文”，状态 `processing`；随即通过真实扬声器说“退下吧。”→ 20:57:40 记录 `sleep(dismissed)` 与 `query/dismissed`；状态 `listening`、`processing=false`，`lastErrorCode` 为空，`lastReply` 为空（没等回复也没朗读）；桌面小人日志 `working → idle`。
   - 20:57:51 再次唤醒；20:57:59 提交“请写一篇三百字左右的杭州介绍”；20:58:08 收到 407 字符回复并进入 `state=speaking`（正在合成）；此时播放“退下吧。”→ 20:58:12 记录 `sleep(dismissed)`/`query/dismissed`，回到 `listening`；`lastSpokenAt`、`lastSpeakEngine` 仍为空，没有 `speak` 事件（未等合成/播报完成即取消）；小人日志 `replying → idle`。
 
+### 6.3 外观精修（0.4.1，21:15–21:18）
+
+- **抠图边缘**：`tools/make_pet_art.py` 在去除纯白底与封闭白洞之后，新增边界颜色净化：对紧邻透明区的浅色描边像素，优先取最近深色内部像素的颜色填充；仍无法解析的浅色边界像素设透明，从而消除深色桌面上的白边/白点。`character.png` 重新生成；在深色预览与真实窗口截图中确认 `待命中/等待中/工作中/回复中` 四态沿用同一张用户原图、没有重画。
+- **只留一个提示框 + 缩小**：移除顶部气泡、声波条等元素，只保留底部一条状态胶囊（主标题 + 一行说明）；窗口基础尺寸由 264×338 DIP 改为 196×172 DIP，角色显示尺寸由约 224 DIP 改为约 118 DIP（约为一半）；相应气泡/声波条相关 WPF 元素与动画已删除，保留彩色光晕、呼吸起伏和回复中的轻微摆动。
+- 重新截图生成 `docs/pet-states-preview.png`；插件重新启用后桌面出现紧凑版原图小人（`runtime/pet.log` 正常过渡 `starting → idle`）。Node 93/93 测试仍通过；音频测试逻辑未变（仍为 30/30，21:01–21:03 的全量结果）。
+
 ## 7. 安装/启用状态
 
 - 本地以目录 bundle 方式安装到 DSH profile `desktop`，`plugin_manager install_bundle` 返回 `application: applied`、无 warnings；重新启用后 helper 以基础 Python 启动、`ready: true`、状态 `listening`。

@@ -69,40 +69,75 @@ def clear_background(source: Path) -> tuple[Image.Image, dict]:
                 for y, x in points:
                     removed[y, x] = True
 
-    # Erode the anti-aliased white fringe by up to two light, low-saturation pixels.
-    for _ in range(2):
-        previous = removed.copy()
-        for axis in (0, 1):
-            shifted = np.roll(previous, 1, axis=axis)
-            if axis == 0:
+    directions = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
+
+    def neighbour_union(mask: np.ndarray) -> np.ndarray:
+        union = np.zeros_like(mask)
+        for dy, dx in directions:
+            shifted = np.roll(mask, (dy, dx), axis=(0, 1))
+            if dy == 1:
                 shifted[0, :] = False
-            else:
-                shifted[:, 0] = False
-            adjacent_light = (
-                (arr[..., 0] >= 238)
-                & (arr[..., 1] >= 238)
-                & (arr[..., 2] >= 238)
-                & ((arr.max(axis=2) - arr.min(axis=2)) <= 18)
-            )
-            removed |= shifted & adjacent_light
-        # roll-based neighbor in the opposite direction
-        for axis in (0, 1):
-            shifted = np.roll(previous, -1, axis=axis)
-            if axis == 0:
+            elif dy == -1:
                 shifted[-1, :] = False
-            else:
+            if dx == 1:
+                shifted[:, 0] = False
+            elif dx == -1:
                 shifted[:, -1] = False
-            adjacent_light = (
-                (arr[..., 0] >= 238)
-                & (arr[..., 1] >= 238)
-                & (arr[..., 2] >= 238)
-                & ((arr.max(axis=2) - arr.min(axis=2)) <= 18)
-            )
-            removed |= shifted & adjacent_light
+            union |= shifted
+        return union
+
+    # Trim the anti-aliased white fringe by up to two light pixels.
+    for _ in range(2):
+        adjacent_light = (
+            (arr[..., 0] >= 238)
+            & (arr[..., 1] >= 238)
+            & (arr[..., 2] >= 238)
+            & ((arr.max(axis=2) - arr.min(axis=2)) <= 18)
+        )
+        removed |= neighbour_union(removed) & adjacent_light
+
+    # Edge colour decontamination: opaque boundary pixels that are still pale are
+    # blends of the art's dark outline and the old white background. Replace
+    # them with the nearest dark interior pixel (crisp outline), and make
+    # unresolved pale edge pixels transparent so no white halo remains.
+    opaque = ~removed
+    boundary = opaque & neighbour_union(removed)
+    lum = arr.mean(axis=2)
+    light_edge = boundary & (lum > 150)
+    dark_source = opaque & (~boundary) & (lum < 150)
+    nearest_y = np.full((height, width), -1, dtype=np.int32)
+    nearest_x = np.full((height, width), -1, dtype=np.int32)
+    queue = deque()
+    for y, x in zip(*np.nonzero(dark_source)):
+        nearest_y[y, x] = y
+        nearest_x[y, x] = x
+        queue.append((y, x))
+    while queue:
+        y, x = queue.popleft()
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            ny, nx = y + dy, x + dx
+            if 0 <= ny < height and 0 <= nx < width and light_edge[ny, nx] and nearest_y[ny, nx] < 0:
+                nearest_y[ny, nx] = nearest_y[y, x]
+                nearest_x[ny, nx] = nearest_x[y, x]
+                queue.append((ny, nx))
+    ys, xs = np.nonzero(light_edge)
+    resolved = nearest_y[ys, xs] >= 0
+    rgb = arr.copy()
+    if np.any(resolved):
+        ry, rx = ys[resolved], xs[resolved]
+        rgb[ry, rx] = arr[nearest_y[ry, rx], nearest_x[ry, rx]]
+    unresolved = (~resolved).astype(np.int32)
+    if np.any(unresolved):
+        removed[ys[unresolved == 1], xs[unresolved == 1]] = True
 
     alpha = np.where(removed, 0, 255).astype(np.uint8)
-    rgba = np.dstack([arr.astype(np.uint8), alpha])
-    return Image.fromarray(rgba, "RGBA"), {"removed_regions": len(components), "removed_fraction": float(removed.mean())}
+    rgba = np.dstack([np.clip(np.rint(rgb), 0, 255).astype(np.uint8), alpha])
+    return Image.fromarray(rgba, "RGBA"), {
+        "removed_regions": len(components),
+        "removed_fraction": float(removed.mean()),
+        "recoloured_edge_pixels": int(resolved.sum()),
+        "trimmed_fringe_pixels": int(unresolved.sum()),
+    }
 
 
 def main() -> None:

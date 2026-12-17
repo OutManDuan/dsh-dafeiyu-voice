@@ -13,7 +13,7 @@ A Host-only local voice wake-word bundle for DeepSeek Harness (DSH) Desktop. Say
 - **Short voice, full text**: The detailed reply stays untouched in the session transcript (Markdown, lists, tables, and code are preserved); the voice reads only the first **one or two summary sentences**, at most about 120 characters by default. Every reply leads with a self-contained summary paragraph, then expands into the details.
 - **Dedicated voice session**: Questions go to the DSH session “大肥鱼 · 语音助手”, created or reused automatically by default. An existing session can be selected instead.
 - **Spoken replies**: By default only the first 1–2 summary sentences are read, via DSH `textToSpeech`; if unavailable, Windows Chinese SAPI is used. With `conciseReplies: false`, the full-read chain `readAloud → textToSpeech → SAPI` is used again.
-- **Desktop mascot**: Displays the user-supplied blue-haired maid reference image itself (white background removed, not redrawn) and shows the phase at a glance: idle (待命中), waiting (等待中), working (工作中), replying (回复中), starting, error, or paused. State is conveyed by a colored halo, bubble, breathing/wiggle and speaking bars. It is draggable, remembers its position, and has a right-click reset to the bottom-right corner.
+- **Desktop mascot**: Displays the user-supplied blue-haired maid reference image itself (white background and white fringe cleaned, not redrawn) and shows the phase at a glance: idle (待命中), waiting (等待中), working (工作中), replying (回复中), starting, error, or paused. It keeps only one bottom status pill plus a colored halo and a subtle breathing/wiggle motion; the character is about half the previous size. It is draggable, remembers its position, and has a right-click reset to the bottom-right corner.
 - **Local recognition**: Wake-word detection and SenseVoice transcription run offline on this machine.
 - **Follows DSH**: Listening stops when the plugin is disabled or DSH exits; the bundle does not run as a separate persistent service.
 
@@ -52,12 +52,12 @@ Rules:
 
 When the plugin is enabled, a small mascot appears at the bottom-right of the primary screen (enabled by default):
 
-- **待命中 / Idle** (blue-grey halo + `待命中…`): not working, only waiting for the wake phrase — `state=listening`.
-- **等待中 / Waiting** (cyan halo + `我在听～`): the dialogue is awake and listening for your utterance / trailing `over` — `state=active`.
-- **工作中 / Working** (amber halo + `让我想想…`): the question is submitted and DSH is generating the reply — `state=processing`.
-- **回复中 / Replying** (green halo + `♪ 正在说～` + animated speaking bars + light wiggle): the reply is being synthesized/spoken — `state=speaking`.
+- **待命中 / Idle** (blue-grey halo): not working, only waiting for the wake phrase — `state=listening`.
+- **等待中 / Waiting** (cyan halo): the dialogue is awake and listening for your utterance / trailing `over` — `state=active`.
+- **工作中 / Working** (amber halo): the question is submitted and DSH is generating the reply — `state=processing`.
+- **回复中 / Replying** (green halo + light wiggle): the reply is being synthesized/spoken — `state=speaking`.
 - Other phases: `starting` → 启动中, `fatal` → 出错了, `stopped`/`muted` → 已暂停.
-- Drag the mascot to move it; the position is saved in `runtime/pet-position.json`. Right-click it →「回到右下角」to reset. Set `desktopPet: false` to hide it; it closes automatically when the plugin is disabled. State changes are logged in `runtime/pet.log`.
+- Only the character and a single bottom status pill are shown — no top bubble. The window is about 196×172 DIP (character about 118 DIP, roughly half the previous size). Drag the mascot to move it; the position is saved in `runtime/pet-position.json`. Right-click it →「回到右下角」to reset. Set `desktopPet: false` to hide it; it closes automatically when the plugin is disabled. State changes are logged in `runtime/pet.log`.
 
 ## Defaults and configuration
 

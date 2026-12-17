@@ -20,8 +20,8 @@ Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
 Add-Type -AssemblyName WindowsBase
 
-$script:BaseWidth = 264
-$script:BaseHeight = 338
+$script:BaseWidth = 196
+$script:BaseHeight = 172
 $script:ScaleValue = [Math]::Min(2.0, [Math]::Max(0.6, [double]$Scale))
 if ([double]::IsNaN($script:ScaleValue)) { $script:ScaleValue = 1.0 }
 $script:AssetsDir = Join-Path $PSScriptRoot 'assets'
@@ -62,32 +62,25 @@ try {
 
 $script:StateInfo = @{
   'idle' = @{
-    Main = '待命中'; Sub = '不工作 · 喊“大肥鱼”唤醒'; Bubble = '待命中…'
-    Accent = '#7C8DB5'; BubbleBg = '#EEF2FB'; BubbleFg = '#2B355B'
+    Main = '待命中'; Sub = '不工作 · 喊“大肥鱼”唤醒'; Accent = '#7C8DB5'
   }
   'waiting' = @{
-    Main = '等待中'; Sub = '在听 · 说完请带 over'; Bubble = '我在听～'
-    Accent = '#1AA6B7'; BubbleBg = '#E5FAFD'; BubbleFg = '#14525E'
+    Main = '等待中'; Sub = '在听 · 说完请带 over'; Accent = '#1AA6B7'
   }
   'working' = @{
-    Main = '工作中'; Sub = '正在思考，请稍等'; Bubble = '让我想想…'
-    Accent = '#E39A2B'; BubbleBg = '#FFF5E2'; BubbleFg = '#6A4A16'
+    Main = '工作中'; Sub = '正在思考，请稍等'; Accent = '#E39A2B'
   }
   'replying' = @{
-    Main = '回复中'; Sub = '正在为你朗读回复'; Bubble = '♪ 正在说～'
-    Accent = '#2EAD7C'; BubbleBg = '#E6F9F0'; BubbleFg = '#165542'
+    Main = '回复中'; Sub = '正在为你朗读回复'; Accent = '#2EAD7C'
   }
   'starting' = @{
-    Main = '启动中'; Sub = '语音助手正在准备'; Bubble = '马上就好…'
-    Accent = '#887AE0'; BubbleBg = '#F0EDFF'; BubbleFg = '#403884'
+    Main = '启动中'; Sub = '语音助手正在准备'; Accent = '#887AE0'
   }
   'error' = @{
-    Main = '出错了'; Sub = '看看 DSH 里的提示'; Bubble = '呜…'
-    Accent = '#D95669'; BubbleBg = '#FFEAEF'; BubbleFg = '#782C39'
+    Main = '出错了'; Sub = '看看 DSH 里的提示'; Accent = '#D95669'
   }
   'paused' = @{
-    Main = '已暂停'; Sub = '桌面小人休息中'; Bubble = '已暂停…'
-    Accent = '#8B99AE'; BubbleBg = '#EEF2F7'; BubbleFg = '#344054'
+    Main = '已暂停'; Sub = '桌面小人休息中'; Accent = '#8B99AE'
   }
 }
 
@@ -158,26 +151,15 @@ function Apply-PetVisual {
   $script:AnimationClock = 0.0
   $script:Ui.MainText.Text = $info.Main
   $script:Ui.SubText.Text = Get-Subtitle $VisualState $Status
-  $script:Ui.BubbleText.Text = $info.Bubble
   $script:Ui.Pill.Background = Get-PetBrush $info.Accent
-  $script:Ui.Bubble.Background = Get-PetBrush $info.BubbleBg
-  $script:Ui.Bubble.BorderBrush = Get-PetBrush $info.Accent
-  $script:Ui.BubbleDot.Fill = Get-PetBrush $info.Accent
-  $script:Ui.BubbleText.Foreground = Get-PetBrush $info.BubbleFg
   $script:Ui.PulseDot.Fill = Get-PetBrush '#FFFFFF'
   $script:Ui.Halo.Fill = Get-PetBrush $info.Accent
   $script:Ui.Halo.Opacity = switch ($VisualState) {
-    'replying' { 0.21 }
-    'working' { 0.17 }
-    'waiting' { 0.16 }
-    'error' { 0.14 }
-    default { 0.10 }
-  }
-  foreach ($bar in $script:Bars) { $bar.Background = Get-PetBrush $info.Accent }
-  if ($VisualState -eq 'replying') {
-    $script:Ui.BubbleBars.Visibility = [System.Windows.Visibility]::Visible
-  } else {
-    $script:Ui.BubbleBars.Visibility = [System.Windows.Visibility]::Collapsed
+    'replying' { 0.26 }
+    'working' { 0.22 }
+    'waiting' { 0.21 }
+    'error' { 0.16 }
+    default { 0.12 }
   }
   $script:Ui.CharImage.Source = $script:CharacterImage
   if ($script:CharRotate) { $script:CharRotate.Angle = 0.0 }
@@ -249,57 +231,38 @@ $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="大肥鱼桌面小人"
-        Width="264" Height="338"
+        Width="196" Height="172"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False"
         ResizeMode="NoResize" WindowStartupLocation="Manual" SizeToContent="Manual">
   <Viewbox Stretch="Uniform">
-    <Grid Width="264" Height="338">
+    <Grid Width="196" Height="172">
       <Grid.RowDefinitions>
-        <RowDefinition Height="56"/>
-        <RowDefinition Height="224"/>
-        <RowDefinition Height="58"/>
+        <RowDefinition Height="118"/>
+        <RowDefinition Height="54"/>
       </Grid.RowDefinitions>
-      <Border x:Name="Bubble" Grid.Row="0" HorizontalAlignment="Center" VerticalAlignment="Bottom"
-              CornerRadius="15,15,15,5" Padding="14,7,16,8" BorderThickness="1.5"
-              Background="#EEF2FB" BorderBrush="#7C8DB5" Margin="0,0,0,4">
-        <Border.Effect>
-          <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.18" Color="#1B2444"/>
-        </Border.Effect>
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <Ellipse x:Name="BubbleDot" Width="7" Height="7" Margin="0,1,7,0" VerticalAlignment="Center" Fill="#7C8DB5"/>
-          <TextBlock x:Name="BubbleText" Text="Zzz…" FontFamily="Microsoft YaHei UI" FontSize="13"
-                     FontWeight="SemiBold" Foreground="#2B355B" VerticalAlignment="Center"/>
-          <StackPanel x:Name="BubbleBars" Orientation="Horizontal" Visibility="Collapsed"
-                      VerticalAlignment="Center" Margin="8,1,0,0">
-            <Border x:Name="Bar0" Width="3" Height="6" CornerRadius="1.5" Background="#2EAD7C" Margin="1.5,0"/>
-            <Border x:Name="Bar1" Width="3" Height="12" CornerRadius="1.5" Background="#2EAD7C" Margin="1.5,0"/>
-            <Border x:Name="Bar2" Width="3" Height="8" CornerRadius="1.5" Background="#2EAD7C" Margin="1.5,0"/>
-          </StackPanel>
-        </StackPanel>
-      </Border>
-      <Ellipse x:Name="Halo" Grid.Row="1" Width="204" Height="204" Fill="#7C8DB5" Opacity="0.14"
-               HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+      <Ellipse x:Name="Halo" Grid.Row="0" Width="112" Height="112" Fill="#7C8DB5" Opacity="0.14"
+               HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4" IsHitTestVisible="False">
         <Ellipse.Effect>
-          <BlurEffect Radius="28" RenderingBias="Quality"/>
+          <BlurEffect Radius="20" RenderingBias="Quality"/>
         </Ellipse.Effect>
       </Ellipse>
-      <Image x:Name="CharImage" Grid.Row="1" Stretch="Uniform" MaxWidth="238" MaxHeight="224"
-             HorizontalAlignment="Center" VerticalAlignment="Center"
+      <Image x:Name="CharImage" Grid.Row="0" Stretch="Uniform" MaxWidth="122" MaxHeight="118"
+             HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,2"
              RenderOptions.BitmapScalingMode="HighQuality" Cursor="SizeAll" RenderTransformOrigin="0.5,0.86">
         <Image.Effect>
-          <DropShadowEffect BlurRadius="14" ShadowDepth="4" Opacity="0.28" Color="#111C3B"/>
+          <DropShadowEffect BlurRadius="9" ShadowDepth="2" Opacity="0.30" Color="#111C3B"/>
         </Image.Effect>
       </Image>
-      <Border x:Name="Pill" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center"
-              CornerRadius="22" Padding="14,6,20,8" Background="#7C8DB5">
+      <Border x:Name="Pill" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+              CornerRadius="17" Padding="10,4,14,5" Background="#7C8DB5">
         <Border.Effect>
-          <DropShadowEffect BlurRadius="12" ShadowDepth="3" Opacity="0.22" Color="#111C3B"/>
+          <DropShadowEffect BlurRadius="9" ShadowDepth="2" Opacity="0.22" Color="#111C3B"/>
         </Border.Effect>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <Grid Width="16" Height="16" VerticalAlignment="Center" Margin="0,1,9,0">
-            <Ellipse Fill="#3DFFFFFF" Width="16" Height="16"/>
-            <Ellipse x:Name="PulseDot" Width="9" Height="9" Fill="White" HorizontalAlignment="Center"
+          <Grid Width="12" Height="12" VerticalAlignment="Center" Margin="0,1,7,0">
+            <Ellipse Fill="#3DFFFFFF" Width="12" Height="12"/>
+            <Ellipse x:Name="PulseDot" Width="7" Height="7" Fill="White" HorizontalAlignment="Center"
                      VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
               <Ellipse.RenderTransform>
                 <ScaleTransform ScaleX="1" ScaleY="1"/>
@@ -308,9 +271,9 @@ $xaml = @'
           </Grid>
           <StackPanel>
             <TextBlock x:Name="MainText" Text="待命中" Foreground="White" FontFamily="Microsoft YaHei UI"
-                       FontSize="15" FontWeight="Bold" Margin="0,-1,0,0"/>
+                       FontSize="12" FontWeight="Bold" Margin="0,-1,0,0"/>
             <TextBlock x:Name="SubText" Text="不工作 · 喊“大肥鱼”唤醒" Foreground="#EBFFFFFF"
-                       FontFamily="Microsoft YaHei UI" FontSize="10.5" Margin="0,1,0,0"/>
+                       FontFamily="Microsoft YaHei UI" FontSize="8.5" Margin="0,1,0,0"/>
           </StackPanel>
         </StackPanel>
       </Border>
@@ -324,13 +287,6 @@ try {
   $window = [System.Windows.Markup.XamlReader]::Parse($xaml)
   $script:Window = $window
   $script:Ui = @{
-    Bubble = $window.FindName('Bubble')
-    BubbleDot = $window.FindName('BubbleDot')
-    BubbleText = $window.FindName('BubbleText')
-    BubbleBars = $window.FindName('BubbleBars')
-    Bar0 = $window.FindName('Bar0')
-    Bar1 = $window.FindName('Bar1')
-    Bar2 = $window.FindName('Bar2')
     CharImage = $window.FindName('CharImage')
     Halo = $window.FindName('Halo')
     Pill = $window.FindName('Pill')
@@ -338,7 +294,6 @@ try {
     MainText = $window.FindName('MainText')
     SubText = $window.FindName('SubText')
   }
-  $script:Bars = @($script:Ui.Bar0, $script:Ui.Bar1, $script:Ui.Bar2)
   $script:Ui.CharImage.Source = $script:CharacterImage
 
   # Animate the untouched reference illustration with a gentle breathing bob
@@ -386,7 +341,6 @@ try {
   $window.ContextMenu = $menu
   $script:Ui.CharImage.ContextMenu = $menu
   $script:Ui.Pill.ContextMenu = $menu
-  $script:Ui.Bubble.ContextMenu = $menu
 
   # Left-drag anywhere on the character / pills; the position is saved after the drag.
   $window.Add_PreviewMouseLeftButtonDown({
@@ -414,12 +368,12 @@ try {
       if (-not $current -or -not $script:StateInfo.ContainsKey($current)) { return }
 
       $amplitude = switch ($current) {
-        'replying' { 3.0 }
-        'waiting' { 2.0 }
-        'working' { 1.2 }
-        'starting' { 1.0 }
-        'error' { 0.6 }
-        default { 1.5 }
+        'replying' { 1.8 }
+        'waiting' { 1.2 }
+        'working' { 0.8 }
+        'starting' { 0.6 }
+        'error' { 0.4 }
+        default { 0.9 }
       }
       $speed = switch ($current) {
         'replying' { 4.8 }
@@ -435,11 +389,8 @@ try {
       $script:Ui.PulseDot.RenderTransform.ScaleY = $pulse
 
       if ($current -eq 'replying') {
-        # Small happy wiggle and animated speaking bars in the bubble.
-        $script:CharRotate.Angle = [Math]::Sin($t * 4.8) * 1.7
-        for ($i = 0; $i -lt $script:Bars.Count; $i++) {
-          $script:Bars[$i].Height = 4.0 + [Math]::Abs([Math]::Sin($t * 8.5 + $i * 1.15)) * 11.0
-        }
+        # Small happy wiggle; the single compact pill carries the state text.
+        $script:CharRotate.Angle = [Math]::Sin($t * 4.8) * 1.8
       } else {
         $script:CharRotate.Angle = 0.0
       }
