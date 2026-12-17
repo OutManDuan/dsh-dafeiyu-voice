@@ -120,6 +120,7 @@ test('index.js apply() wires bridge, store, and session/event listener (real chi
     replyTimeoutMs: 5000,
     speakTimeoutMs: 5000,
     conciseReplies: false,
+    desktopPet: false,
     keyword: '大肥鱼',
     sessionTitle: '测试语音会话',
   })

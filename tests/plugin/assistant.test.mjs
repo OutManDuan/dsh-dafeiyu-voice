@@ -779,3 +779,31 @@ test('concise replies: full Markdown stays in the session while only a short sum
   await h.assistant.dispose()
   assert.equal(disposed, true, 'disposing the plugin must remove its prompt section')
 })
+
+test('the reply speech phase is explicit: state=speaking while audio is produced, active afterwards', async (t) => {
+  const h = makeHarness(t, { readAloud: makeReadAloud() })
+  let release
+  let entered = false
+  const gate = new Promise(resolve => { release = resolve })
+  h.assistant.speech = {
+    async synthesizeReply() {
+      entered = true
+      await gate
+      return { engine: 'textToSpeech', pcm: Buffer.from([1, 0]), sampleRate: 16000 }
+    },
+  }
+  h.autoReply({ replyText: '这是一段回复。' })
+  const task = h.query('请测试回复状态')
+  await waitUntil(() => entered)
+  const during = h.statusFile()
+  assert.equal(during.state, 'speaking')
+  assert.equal(during.processing, true)
+  assert.equal(during.lastReply, '这是一段回复。')
+  release()
+  const result = await task
+  assert.equal(result.ok, true)
+  const after = h.statusFile()
+  assert.equal(after.state, 'active')
+  assert.equal(after.processing, false)
+  assert.equal(after.lastSpeakEngine, 'textToSpeech')
+})

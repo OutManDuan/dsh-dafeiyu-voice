@@ -9,7 +9,7 @@ const packageJson = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.js
 
 test('package.json declares the Host-only bundle manifest required by DSH', () => {
   assert.equal(packageJson.name, '@local/dsh-dafeiyu-voice')
-  assert.equal(packageJson.version, '0.2.0')
+  assert.equal(packageJson.version, '0.3.0')
   assert.equal(packageJson.private, true)
   assert.equal(packageJson.license, 'MIT')
   assert.equal(packageJson.type, 'module')
@@ -19,7 +19,7 @@ test('package.json declares the Host-only bundle manifest required by DSH', () =
   assert.equal(packageJson.exports['./package.json'], './package.json')
   assert.equal(packageJson.engines.dsh, '^0.3.0-rc.2')
   assert.equal(packageJson.dsh.bundle.patch, './cordis.patch.yml')
-  for (const entry of ['index.js', 'lib', 'helper', 'cordis.patch.yml', 'locale', 'docs', 'icon.svg', 'README.md', 'LICENSE', 'tools', 'tests']) {
+  for (const entry of ['index.js', 'lib', 'helper', 'cordis.patch.yml', 'locale', 'pet', 'docs', 'icon.svg', 'README.md', 'LICENSE', 'tools', 'tests']) {
     assert.ok(packageJson.files.includes(entry), `files missing ${entry}`)
   }
   assert.equal(packageJson.files.includes('models'), false)

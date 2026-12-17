@@ -12,6 +12,10 @@ test('normalizeConfig fills defaults and supports every documented key', () => {
   assert.equal(defaults.conciseReplies, true)
   assert.equal(defaults.voiceSummaryMaxChars, 120)
   assert.equal(defaults.debugHelper, false)
+  assert.equal(defaults.desktopPet, true)
+  assert.equal(defaults.petScale, 1)
+  assert.equal(defaults.petX, undefined)
+  assert.equal(defaults.petY, undefined)
   assert.equal(defaults.keyword, '大肥鱼')
   assert.equal(defaults.sessionTitle, '大肥鱼 · 语音助手')
   assert.equal(defaults.replyTimeoutMs, 180000)
@@ -32,6 +36,10 @@ test('normalizeConfig fills defaults and supports every documented key', () => {
     conciseReplies: false,
     voiceSummaryMaxChars: 90,
     debugHelper: true,
+    desktopPet: false,
+    petScale: 1.4,
+    petX: 100,
+    petY: -20,
     keyword: '小助手',
     inputDevice: 3,
     outputDevice: '扬声器',
@@ -49,6 +57,10 @@ test('normalizeConfig fills defaults and supports every documented key', () => {
   assert.equal(configured.conciseReplies, false)
   assert.equal(configured.voiceSummaryMaxChars, 90)
   assert.equal(configured.debugHelper, true)
+  assert.equal(configured.desktopPet, false)
+  assert.equal(configured.petScale, 1.4)
+  assert.equal(configured.petX, 100)
+  assert.equal(configured.petY, -20)
   assert.equal(configured.keyword, '小助手')
   assert.equal(configured.inputDevice, '3')
   assert.equal(configured.outputDevice, '扬声器')

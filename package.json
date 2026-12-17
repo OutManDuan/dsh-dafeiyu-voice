@@ -1,11 +1,11 @@
 {
   "name": "@local/dsh-dafeiyu-voice",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "MIT",
   "author": "OutManDuan",
   "type": "module",
-  "description": "Local wake-word voice assistant for DeepSeek Harness Desktop: over-terminated dialogue, a dismissed-with-退下吧 standby mode, full Markdown replies on screen, and concise spoken summaries.",
+  "description": "Local wake-word voice assistant for DeepSeek Harness Desktop: over-terminated dialogue, full Markdown replies on screen, concise spoken summaries, and a desktop mascot showing idle/waiting/working/replying.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/OutManDuan/dsh-dafeiyu-voice.git"
@@ -35,6 +35,7 @@
     "helper",
     "cordis.patch.yml",
     "locale",
+    "pet",
     "docs",
     "icon.svg",
     "README.md",

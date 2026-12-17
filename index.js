@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { VoiceAssistant } from './lib/assistant.js'
 import { buildHelperArgs, normalizeConfig } from './lib/config.js'
+import { DesktopPet } from './lib/desktop-pet.js'
 import { errorMessage } from './lib/errors.js'
 import { HelperBridge } from './lib/helper-bridge.js'
 import { createLogger } from './lib/log.js'
@@ -42,6 +43,7 @@ export function apply(ctx, rawConfig = {}) {
   }
 
   let assistant = null
+  let desktopPet = null
   const bridge = new HelperBridge({
     command: config.pythonPath,
     args: buildHelperArgs(config),
@@ -99,8 +101,13 @@ export function apply(ctx, rawConfig = {}) {
     if (disposed) return
     disposed = true
     try { if (typeof offSession === 'function') offSession() } catch { /* ignore */ }
+    try { if (desktopPet) await desktopPet.dispose() } catch (error) { logger.warn(`[pet] 关闭桌面小人失败: ${errorMessage(error)}`) }
     try { await assistant.dispose() } catch (error) { logger.warn(`[error] 释放语音助手失败: ${errorMessage(error)}`) }
   }, 'dafeiyu-voice: lifecycle')
 
   assistant.start()
+  if (config.desktopPet !== false) {
+    desktopPet = new DesktopPet({ config, logger, packageDir })
+    desktopPet.start()
+  }
 }
