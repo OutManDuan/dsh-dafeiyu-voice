@@ -27,6 +27,7 @@ WorkBuddy 的本地插件只有技能、MCP 连接器和 CLI 三类组件，没�
 - 语音 helper 复用本仓库的模型、唤醒词、ASR、SAPI 和桌宠脚本；不依赖 DSH。
 - 安装位置：`~/.workbuddy/plugins/marketplaces/workbuddy-plugins-local/xiaofeiyu-voice`（普通版）；WorkBuddy AI：`~/.workbuddy-ai/plugins/marketplaces/workbuddy-plugins-local/xiaofeiyu-voice`（已安装/启用，未做端到端实测）。
 - 外部监控：`workbuddy/monitor.py`（`pythonw.exe` 登录自启，单实例锁）；日志 `workbuddy/runtime/monitor.log`。它只在语音 helper 不在运行时动作；输入框有草稿或 WorkBuddy 正在生成其他回答时不插入触发语，也不强行弹出最小化/托盘窗口。
+- **固定语音对话**：`workbuddy/voice-conversation.json` 保存固定的 `sessionId`（当前 `1f853510-9de2-4431-b284-597fb27bfe59`）。监控只在当前页面空闲、输入框为空时，先用 WorkBuddy 的 `workbuddy://chat/<sessionId>` 深链重新打开这个对话，再发送触发语；**不再每次新建对话、不会重新加载 skill/工具环境**。如果这个对话被删除，需要更新 `voice-conversation.json`。
 - 日志：`workbuddy/runtime/mcp-server.log`、`workbuddy/runtime/mcp-helper.stderr.log`、`workbuddy/runtime/monitor.log`。
 
 实测（2026-12-18 12:50，WorkBuddy 5.13.2）：外部监控在 WorkBuddy 重启后自动用键盘/UIA 发送「开启小肥鱼语音」→ 智能体启动 `xiaofeiyu_listen`（helper 19628、桌宠 8148、`listening/ready`），无需用户打字；「退下吧」→ 回待命 → 再次「小肥鱼」→ 第二轮问答正常。全程无 CLI、无鼠标移动/点击；结果见 `docs/VERIFICATION.zh.md`。

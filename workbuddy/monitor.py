@@ -27,6 +27,7 @@ REPO = Path(__file__).resolve().parent.parent
 RUNTIME = REPO / "workbuddy" / "runtime"
 STATUS = RUNTIME / "status.json"
 LOG_PATH = RUNTIME / "monitor.log"
+CONVERSATION_FILE = REPO / "workbuddy" / "voice-conversation.json"
 VENV_SITE = REPO / ".venv" / "Lib" / "site-packages"
 TRIGGER = "开启小肥鱼语音"
 LOG = logging.getLogger("xiaofeiyu-monitor")
@@ -222,6 +223,55 @@ def _is_empty_composer(value: str) -> bool:
     return any(x in lowered for x in ("what can i help", "how can i help", "what would you like", "add context"))
 
 
+def fixed_conversation_id() -> str:
+    try:
+        data = json.loads(CONVERSATION_FILE.read_text(encoding="utf-8"))
+        return str(data.get("sessionId") or "").strip()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def open_fixed_conversation() -> bool:
+    """Navigate WorkBuddy to the pinned voice conversation using its supported chat deep link."""
+    sid = fixed_conversation_id()
+    if not sid:
+        LOG.warning("missing fixed conversation id in %s", CONVERSATION_FILE)
+        return False
+    url = f"workbuddy://chat/{sid}"
+    old = os.environ.pop("ELECTRON_RUN_AS_NODE", None)
+    try:
+        os.startfile(url)  # protocol handler forwards the URL to the running WorkBuddy instance
+        time.sleep(1.3)
+        LOG.info("opened pinned voice conversation %s", sid)
+        return True
+    except Exception as exc:  # noqa: BLE001
+        LOG.warning("open pinned conversation failed: %s", exc)
+        return False
+    finally:
+        if old is not None:
+            os.environ["ELECTRON_RUN_AS_NODE"] = old
+
+
+def probe_composer(hwnd: int) -> str:
+    """Inspect the currently visible conversation before navigating or triggering."""
+    if auto is None:
+        return "failed"
+    try:
+        auto.SetGlobalSearchTimeout(2)
+        win = auto.ControlFromHandle(hwnd)
+        nodes = _walk(win)
+        edit, send = _find_composer(nodes)
+        if edit is None:
+            return "busy"
+        if not _is_empty_composer(edit.GetValuePattern().Value or ""):
+            return "draft"
+        if send is None:
+            return "busy"
+        return "idle"
+    except Exception:  # noqa: BLE001
+        return "busy"
+
+
 def send_trigger(hwnd: int) -> str:
     """Send TRIGGER into the visible WorkBuddy composer via UIA keyboard only.
 
@@ -326,6 +376,16 @@ def main() -> int:
             if now < next_attempt:
                 time.sleep(1)
                 continue
+            # Only switch to the pinned conversation when the current page is idle
+            # with an empty composer; never clobber a draft or interrupt another task.
+            page_state = probe_composer(hwnd)
+            if page_state != "idle":
+                if page_state == "draft":
+                    LOG.info("current WorkBuddy page has unsent draft; not switching/triggering")
+                next_attempt = time.monotonic() + (5 if page_state == "draft" else 3)
+                time.sleep(1)
+                continue
+            open_fixed_conversation()
             result = send_trigger(hwnd)
             if result == "sent":
                 attempts_since_active += 1

@@ -154,3 +154,10 @@
 - 用户要求去掉手动打字触发，由外部监控监听并控制进入/退出对话。新增 `workbuddy/monitor.py`（独立 pythonw 后台，HKCU Run `XiaofeiyuVoiceMonitor` 登录自启，runtime/monitor.log）：只在 WorkBuddy 窗口可见、非最小化、空闲且输入框为空时，通过 **UIA 无障碍键盘**（聚焦输入框→粘贴「开启小肥鱼语音」→Enter，无鼠标移动/点击）发出一次启动触发；WorkBuddy 正在生成其他回答或输入框有草稿时不动作，也不强行恢复最小化窗口。语音 helper 存活时监控睡眠，不碰麦克风。
 - 语义：触发一次后插件 `xiaofeiyu_listen` 在同一调用内跨「退下吧/再唤醒」保持等待（默认 30 分钟超时）；超时或关闭/重开 WorkBuddy 后 monitor 自动重新触发，无需用户打字。实测：12:49 重启 WorkBuddy 后，monitor 在 12:49:15 自动发送触发（界面出现用户气泡），12:49:44 MCP server 启动、12:49:54 helper+桌宠启动、12:50:07 listening/ready，monitor 于 12:50:24 重启后保持 idle。全程无 CLI、无鼠标控制。
 - 仍限制：WorkBuddy 官方插件不能直接向对话注入消息，自动启动由外部无障碍键盘监控完成；外部监控仅控制启动触发，不参与问答内容/退出（退出仍由语音「退下吧」→ 待命）。WorkBuddy AI 端未测。
+
+### 6.6.6 固定语音对话，不再每次新开会话（2026-12-18 12:53）
+
+- 用户要求固定一个对话，避免每次重启/重新武装都新建对话、重新加载。新增 `workbuddy/voice-conversation.json`，固定 `sessionId=1f853510-9de2-4431-b284-597fb27bfe59`（标题「开启小肥鱼语音」，当前包含全部语音历史）。
+- `monitor.py` 增加 `fixed_conversation_id()` / `open_fixed_conversation()`：仅在当前 WorkBuddy 页面空闲且输入框为空时，先通过官方 `workbuddy://chat/<sessionId>` 深链重新打开固定对话，再通过 UIA 键盘粘贴触发语。实测：点击「新建任务」到首页后调用 `open_fixed_conversation()`，WorkBuddy 立即回到固定对话（系统对话历史/正在进行的 xiaofeiyu_listen 仍在）；不会再产生新会话。深链启动时必须清除 `ELECTRON_RUN_AS_NODE`（monitor 已临时 pop 该 env）。
+- 若新会话被手动删除，需要更新 `voice-conversation.json`；WorkBuddy AI 使用的 id 不同，AI 端目前未固定/未实测。
+- 当前状态：普通版 WorkBuddy 5.13.2 固定对话，`listening/ready`，helper pid 19628，桌宠 pid 8148，monitor pid 24588，均运行中；无 CLI。

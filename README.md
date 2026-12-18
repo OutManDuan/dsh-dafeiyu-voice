@@ -108,6 +108,7 @@
 **小肥鱼** 也已做成 **WorkBuddy 本地插件**（官方 Agent Plugins 1.0：技能 + 本地 MCP 连接器），源码在 `workbuddy/plugin/xiaofeiyu-voice/`，已注册到 `~/.workbuddy/plugins/marketplaces/workbuddy-plugins-local/`。另有外部监控 `workbuddy/monitor.py`（登录自启）在 WorkBuddy 启动/空闲/超时恢复时自动用无障碍键盘发送一次「开启小肥鱼语音」触发（**不移动/点击鼠标**）。之后全程自动：喊「小肥鱼」→ 带 `over` 提问 → **WorkBuddy 当前对话的智能体直接回答** → 朗读 1–2 句口语摘要 → 自动继续听；说「退下吧」只回到待命，之后再说「小肥鱼」仍可继续唤醒。**不用 CLI、不用 DSH、不用打字，也不读取桌面版登录凭据。**
 
 - 触发语由外部监控 `monitor.py` 自动发送（WorkBuddy 正在生成其他回答或输入框有草稿时不会插入）；插件启动后语音循环自动连续，「退下吧」只回到待命并继续等待「小肥鱼」唤醒。约 30 分钟无语音或重启 WorkBuddy 后监控会自动重新武装。
+- 固定语音对话保存在 `workbuddy/voice-conversation.json`（当前 sessionId `1f853510-9de2-4431-b284-597fb27bfe59`）；监控会用 `workbuddy://chat/<id>` 重新打开这个对话，不再新建会话、不会重复加载。
 - 以前用 WorkBuddy CLI 的独立桥接、完整版 CLI 下载包 `_wb_cli_full`、独立 CLI 登录 `workbuddy/cli-home` 和鼠标自动化后端已按要求全部删除。
 - 同一插件也已复制/注册/启用进 WorkBuddy AI 5.12.5（`~/.workbuddy-ai`）；AI 窗口未取得操作授权，**AI 端仅完成安装，尚未端到端实测**。
 - 实测（2026-12-18 12:50，WorkBuddy 5.13.2）：外部监控在 WorkBuddy 重启后自动触发「开启小肥鱼语音」→ 插件 `xiaofeiyu_listen` 监听就绪（helper 19628、桌宠 8148）→「退下吧」后仍可再次「小肥鱼」继续第二轮。全程无 CLI、无打字、无鼠标移动/点击。详见 [`workbuddy/README.md`](workbuddy/README.md)。

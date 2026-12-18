@@ -1,0 +1,5 @@
+{
+  "sessionId": "1f853510-9de2-4431-b284-597fb27bfe59",
+  "title": "开启小肥鱼语音",
+  "note": "固定的小肥鱼语音对话（monitor.py 始终通过 workbuddy://chat/<sessionId> 重新打开它，不再新建会话）"
+}
