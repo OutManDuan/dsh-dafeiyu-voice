@@ -129,3 +129,10 @@
 - `conciseReplies: false` 的全文朗读回退链由单元测试覆盖，默认简洁模式的实机验证如上。
 - 桌面小人的拖动保存位置与右键「回到右下角」由 WPF 事件实现；本轮没有通过自动化指针实际拖拽/右键点击（CUA 系统输入在本会话不可用），只验证了窗口渲染、状态切换、关闭清理和单元测试。全屏独占应用覆盖置顶窗口的行为未测试。
 - 全局“退下吧”监听需要用户语音能被麦克风拾取；若播报音量盖住人声可能漏检。ASR 异常时按 KWS 命中直接执行；待命 `listening` 阶段不响应，只响应唤醒词。正在朗读的回复自身包含“退下吧”时，该次播报会暂停关键词打断以防自回声。
+
+### 6.6.2 最终收敛（2026-12-18 12:36）：纯桌面插件，删除 CLI 路线
+
+- 用户明确不要 CLI、只要 WorkBuddy 桌面端。已删除 `_wb_cli_full/`、`workbuddy/cli-home/`、`workbuddy/voice_bridge.py`、`workbuddy/desktop_backend.py`、`workbuddy/start_voice.ps1`、`workbuddy/login_cli.ps1`、`workbuddy/test_voice_bridge.py` 以及自动后台日志；插件 MCP 服务不再启动任何 CLI/后台桥接，也不再做 mouse UI 自动化。
+- 现在的唯一工作方式：WorkBuddy 对话里发「开启小肥鱼语音」→ WorkBuddy 智能体使用本地连接器 `xiaofeiyu` 的 `xiaofeiyu_listen` / `xiaofeiyu_speak` → 回答来自 **当前桌面 WorkBuddy 对话的智能体**（界面可见）→ 朗读摘要 → 自动继续。需要触发一次是因为本地插件没有常驻触发器。
+- 实测（WorkBuddy 5.13.2，2026-12-18 12:35–12:36）：触发后 `xiaofeiyu_listen` 启动 helper+桌宠（helper pid 16880，pet pid 20036，MCP server pid 24788）；真实音频「小肥鱼」→「今天天气怎么样，over」→ 状态 `processing → speaking → active (在听)`，WorkBuddy 截图确认答案显示在当前对话（武汉雨雪天气表格与建议），结尾「好的，小肥鱼先退下了」；播放「退下吧」后状态停止、helper/pet 退出。测试脚本输出 `DESKTOP_PLUGIN_TEST_OK`。期间无任何 `voice_bridge.py` / CLI 进程。
+- WorkBuddy AI：桌面只插件已同步 copied/registered/enabled，未实测（CUA 访问 AI 窗口超时，不重试）。普通版 5.13.2 的插件缓存/marketplace 已同步为纯桌面版本。

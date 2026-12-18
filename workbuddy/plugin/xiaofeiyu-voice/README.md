@@ -1,38 +1,42 @@
 # 小肥鱼语音助手 / Xiaofeiyu Voice Assistant
 
-这是一个 WorkBuddy 本地插件。安装并启用后，**打开 WorkBuddy 即可语音使用**：WorkBuddy 启动时会自动连接插件的本地连接器，连接器在后台拉起语音循环和桌宠；直接喊 **「小肥鱼」** 唤醒 → 带 **`over`** 说完问题 → 朗读 1–2 句摘要 → 自动继续听下一句；说 **「退下吧」** 结束。桌宠（小肥鱼）也会出现。**不需要打开 DSH，不需要点击/输入文字，也不会控制鼠标键盘。**
+这是 WorkBuddy 的本地插件（官方 Agent Plugins 1.0：**技能 + 本地 MCP 连接器**）。它让 WorkBuddy 桌面版自己的智能体通过 MCP 工具进行语音对话：喊「小肥鱼」唤醒 → 带 `over` 说完问题 → **WorkBuddy 在当前对话里回答** → 插件朗读 1–2 句口语摘要 → 自动继续听下一句；说「退下吧」结束，桌宠小人同步显示状态。
 
-也可以在对话里说/输入 **「开启小肥鱼语音」**：WorkBuddy 智能体会调用本插件提供的 MCP 工具，把回答直接写进当前对话，并朗读回答开头的 1–2 句口语摘要；说完「退下吧」后插件会自动恢复后台语音监听。
-
-不需要打开 DSH，不需要鼠标/键盘自动化，也不需要单独登录 CLI；只依赖本机 WorkBuddy 桌面版、Python 和本仓库已有的语音模型。
+**不使用 CLI，不打开 DSH，不控制鼠标/键盘，也不读取或使用 WorkBuddy 桌面版的登录凭据。** 回答来自当前 WorkBuddy 对话的智能体。
 
 ## 组件
 
-- **技能**：`skills/xiaofeiyu-voice/SKILL.md` —— 告诉 WorkBuddy 何时进入语音循环、每一轮如何调用工具，以及连接器尚未加载时如何重连并继续。
-- **连接器（本地 MCP，stdio）**：`xiaofeiyu` —— `xiaofeiyu_listen`（等待唤醒/语音提问）、`xiaofeiyu_speak`（朗读摘要并继续监听）、`xiaofeiyu_status`。
-- **图标**：`ai.workbuddy/assets/icon.svg`（生成的占位图标，可替换）。
-- 无需授权（无 token / OAuth）。
+- **技能**：`skills/xiaofeiyu-voice/SKILL.md` —— 告诉 WorkBuddy 何时开启语音循环、如何按“听 → 回答 → 朗读 → 继续听”的方式调用工具，以及连接器尚未加载时如何重连。
+- **连接器（本地 MCP，stdio）**：`xiaofeiyu`，工具：
+  - `xiaofeiyu_listen`：启动本机麦克风 + 桌宠并阻塞等待「小肥鱼」唤醒和带 `over` 的提问，返回转写文本（用户说「退下吧」时返回 `XIAOFEIYU:DISMISSED`）。
+  - `xiaofeiyu_speak`：朗读本轮 1–2 句口语摘要，然后让麦克风回到监听状态。
+  - `xiaofeiyu_status`：调试状态。
+- **图标**：`ai.workbuddy/assets/icon.svg`。
+- 无需 token/OAuth 授权。
 
 ## 运行前提（本机）
 
-- WorkBuddy 桌面版（普通版；英文国际版 WorkBuddy AI 如使用同一 Agent Plugins 1.0 标准也可导入）。
-- `python` 在 PATH 中（当前指向 `C:\Python313\python.exe`）。
-- 本项目在 `D:\dsh-workspace\dafeiyu-voice`（`mcp.json` 的 `XIAOFEIYU_REPO` 与 `XIAOFEIYU_PYTHON` 可改）。模型、`.venv`、helper、桌宠脚本都在这个目录里。
+- WorkBuddy 桌面版；需要 Python 在 PATH（`mcp.json` 的 `XIAOFEIYU_PYTHON` 当前为 `C:\Python313\python.exe`）。
+- 本项目在 `D:\dsh-workspace\dafeiyu-voice`（`mcp.json` 的 `XIAOFEIYU_REPO` 指向它）；语音模型、helper、桌宠脚本都在这个目录。
+- 不依赖 `_wb_cli_full`、`workbuddy/cli-home` 或任何 WorkBuddy CLI 登录。
 
 ## 使用
 
-1. 在 WorkBuddy 的插件设置中启用 **小肥鱼语音助手**（本地插件市场 `workbuddy-plugins-local`）。如果刚注册插件，先完全退出并重新打开 WorkBuddy 一次。
-2. **后台语音模式（默认自动）**：WorkBuddy 启动后，连接器的自动探活会启动插件的 MCP 服务，MCP 服务会自动拉起 `voice_bridge.py --backend cli --watch-workbuddy` 和桌宠。等 10–15 秒模型加载好，小人出现并待命后，直接说「小肥鱼」即可，不用发任何消息。回答由本机 WorkBuddy 完整版 CLI（登录配置在 `dafeiyu-voice/workbuddy/cli-home`）生成，只播报摘要；完整回答在 `dafeiyu-voice/workbuddy/runtime/last_reply.txt`。关闭 WorkBuddy 时后台语音会随之退出。
-3. **对话内语音模式（可选）**：在对话里发 **「开启小肥鱼语音」**。插件会暂停后台语音并把麦克风交给当前对话的 WorkBuddy 智能体；它调用 `xiaofeiyu_listen` 等待语音，回答显示在当前对话并调用 `xiaofeiyu_speak` 朗读摘要，然后继续听下一句。说「退下吧」后恢复后台语音模式。
-4. 如果启动后没有自动出现小人：在 WorkBuddy 对话里发送一次 **「开启小肥鱼语音」** 以触发连接器连接（首次安装/刚升级后可能需要在连接器连上后再回复一句「继续」）；之后重启 WorkBuddy 会直接自动启动。
+1. 确认 WorkBuddy 插件设置中 **小肥鱼语音助手** 已启用（本地插件市场 `workbuddy-plugins-local`）。安装/升级后如果 WorkBuddy 没有加载新插件，完全退出并重新打开 WorkBuddy 一次。
+2. 在 WorkBuddy 里新建或打开一个对话，发送 **「开启小肥鱼语音」**（英文界面可说 “Xiaofeiyu voice” / “start voice chat”）。这是启动语音循环的一次触发；也可以用 WorkBuddy 自带的语音输入来输入这句话。
+3. 等 10–15 秒模型加载、桌面小人出现并待命后，朝麦克风说 **「小肥鱼」**，提示音后说问题，最后说 **`over`**。
+4. WorkBuddy 智能体会把转写当作你的问题，在该对话里正常回答；插件朗读回答开头的 1–2 句口语摘要，然后自动再次调用 `xiaofeiyu_listen` 听下一句——**之后全程语音，不用再打字或点鼠标**。
+5. 说 **「退下吧」**：`xiaofeiyu_listen` 返回已退下，WorkBuddy 停止语音工具循环；麦克风和桌宠停止。下次使用时再说一次「开启小肥鱼语音」。
+6. 首次安装/刚升级后，连接器在第一条消息里才连上时，WorkBuddy 可能提示“连接器已经连上，请回复‘继续’”；回一句「继续」即可（之后连接状态会保留，重启 WorkBuddy 后一般不再需要）。
 
-> 实验记录（2026-12-18，WorkBuddy 5.13.2）：插件安装并重启后，WorkBuddy 启动即自动连接本地连接器 `xiaofeiyu-voice.xiaofeiyu`（日志 `stdio-connected`），后台语音桥接自动启动；在**没有向 WorkBuddy 发送任何消息**的情况下，真实扬声器/麦克风回环完成：`小肥鱼` → `今天天气怎么样，over` → 真实 WorkBuddy CLI 回复 → 摘要 SAPI 朗读 → 自动再次监听 → `退下吧` → `listening/已退下，等待唤醒词`。此外对话内 `xiaofeiyu_listen` → 回答 → `xiaofeiyu_speak` → 自动 `xiaofeiyu_listen` 循环也已实测通过（回答显示在 WorkBuddy 对话）。
+## 实测记录（2026-12-18，WorkBuddy 5.13.2）
 
-## 工作方式与限制
+- 本地 MCP 连接成功（WorkBuddy 日志 `stdio-connected connector:xiaofeiyu-voice.xiaofeiyu`）。
+- 对话内循环实测：`xiaofeiyu_listen` → 真实语音「小肥鱼」→「今天天气怎么样，over」→ WorkBuddy 在当前对话回答天气 → 调用 `xiaofeiyu_speak` 朗读摘要 → 自动再次调用 `xiaofeiyu_listen`；说「退下吧」后返回 DISMISSED，WorkBuddy 回复“小肥鱼已经退下了”。**全程无鼠标/键盘自动化，也没有 CLI 参与。**
 
-- WorkBuddy 的本地插件规范只支持技能、MCP 连接器和 CLI，不支持常驻 hooks/commands/agents；所以由插件连接器在 WorkBuddy 启动时自动拉起语音服务（后台模式），或由技能通过 MCP 工具调用实现对话内模式，**不操作鼠标、不模拟键盘、不向 WorkBuddy 注入用户气泡**。对话内文字由 WorkBuddy 智能体产出。
-- 后台语音模式的“大脑”是本仓库已登录的 WorkBuddy 完整版 CLI（`_wb_cli_full/codebuddy.exe` + `workbuddy/cli-home`），所以换机器/换版本时需要保证 `XIAOFEIYU_REPO` 指向的仓库和 CLI 登录可用；对话内模式则由当前 WorkBuddy 的智能体直接回答。
-- `xiaofeiyu_listen` 会阻塞等待：默认最多 540 秒；如果 WorkBuddy 客户端/工具调用超时比这更短，会返回超时，重新调用即可继续。
-- 麦克风、唤醒词、SAPI 朗读和桌宠复用 `dafeiyu-voice` 的 helper；同一时间只允许一个语音会话（`workbuddy/runtime/mcp-voice.lock`）。
-- 首次启动要加载本地模型约 8–15 秒。日志：`D:\dsh-workspace\dafeiyu-voice\workbuddy\runtime\mcp-server.log`。
-- 这是一次实验性的本地插件：如升级 WorkBuddy 后插件工具名或本地插件目录规则变化，需重新校验/注册。
+## 已知边界
+
+- WorkBuddy 的本地插件规范只支持技能、MCP 连接器和 CLI，不支持常驻 hooks/commands/agents；**智能体只在一轮对话/工具调用中执行**，所以语音循环必须由你在对话里发一次「开启小肥鱼语音」来启动；插件无法在 WorkBuddy 完全没有进行对话时自己提交新消息。
+- 同一时间只允许一个语音会话（`dafeiyu-voice/workbuddy/runtime/mcp-voice.lock`）；如果另一个对话正在占用麦克风，工具会提示先在那里说“退下吧”。
+- 这个本地插件在 **WorkBuddy AI 5.12.5** 的 `~/.workbuddy-ai` 中也已安装/注册（`enabledPlugins` 已启用）；但 AI 窗口未取得操作授权，**AI 版没有做端到端实测**，不能保证与普通版完全一致。
+- 日志：`D:\dsh-workspace\dafeiyu-voice\workbuddy\runtime\mcp-server.log`；插件更新后如果技能或工具名有变化，请重新注册/校验。

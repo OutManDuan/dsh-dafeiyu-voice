@@ -59,109 +59,6 @@ def _discover_python(repo: Path) -> Path:
     return Path(sys.executable)
 
 
-def _auto_pid_file(repo: Path) -> Path:
-    return Path(repo) / "workbuddy" / "runtime" / "auto-bridge.pid"
-
-
-def _pid_alive(pid: int) -> bool:
-    """Cheap Windows liveness check for a pid (no process reaping)."""
-    if pid <= 0:
-        return False
-    try:
-        import ctypes
-        from ctypes import wintypes
-
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-        kernel32.OpenProcess.restype = wintypes.HANDLE
-        kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
-        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-        handle = kernel32.OpenProcess(0x1000, False, int(pid))
-        if not handle:
-            return False
-        try:
-            code = wintypes.DWORD()
-            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                return False
-            return code.value == 259  # STILL_ACTIVE
-        finally:
-            kernel32.CloseHandle(handle)
-    except Exception:  # noqa: BLE001
-        return False
-
-
-def _auto_bridge_pid(repo: Path) -> int:
-    try:
-        raw = _auto_pid_file(repo).read_text(encoding="ascii").strip()
-        pid = int(raw)
-    except Exception:  # noqa: BLE001
-        return 0
-    return pid if _pid_alive(pid) else 0
-
-
-def stop_auto_bridge(repo: Path) -> None:
-    """Stop the detached voice bridge (launched by the connector probe) before taking over the mic."""
-    pid = _auto_bridge_pid(repo)
-    path = _auto_pid_file(repo)
-    if pid:
-        LOG.info("stopping auto voice bridge pid=%s", pid)
-        try:
-            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=8, creationflags=CREATE_NO_WINDOW)
-        except Exception as exc:  # noqa: BLE001
-            LOG.warning("stop auto bridge failed: %s", exc)
-        time.sleep(0.4)
-    try:
-        path.unlink(missing_ok=True)
-    except OSError:
-        pass
-
-
-def launch_auto_bridge(repo: Path, python: Path) -> None:
-    """Start the ordinary voice bridge (CLI backend) in the background.
-
-    WorkBuddy auto-probes enabled local connectors at app startup; this gives us a
-    launch hook without DSH or UI automation. The bridge is detached so it survives
-    the probe connection closing, and it exits when WorkBuddy desktop exits
-    (voice_bridge --watch-workbuddy).
-    """
-    if os.environ.get("XIAOFEIYU_AUTO_VOICE", "1").lower() in ("0", "false", "off", "no"):
-        return
-    if _auto_bridge_pid(repo):
-        LOG.info("auto voice bridge already running pid=%s", _auto_bridge_pid(repo))
-        return
-    runtime = Path(repo) / "workbuddy" / "runtime"
-    runtime.mkdir(parents=True, exist_ok=True)
-    bridge = Path(repo) / "workbuddy" / "voice_bridge.py"
-    if not bridge.exists():
-        LOG.warning("auto voice bridge script missing: %s", bridge)
-        return
-    env = os.environ.copy()
-    env.pop("ELECTRON_RUN_AS_NODE", None)
-    cmd = [str(python), "-X", "utf8", str(bridge), "--backend", "cli", "--watch-workbuddy"]
-    try:
-        out = open(runtime / "auto-bridge.stdout.log", "a", encoding="utf-8")
-        err = open(runtime / "auto-bridge.stderr.log", "a", encoding="utf-8")
-    except OSError as exc:
-        LOG.warning("cannot open auto bridge logs: %s", exc)
-        return
-    flags_base = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    flags_breakaway = flags_base | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x01000000)
-    proc = None
-    for flags in (flags_breakaway, flags_base, 0):
-        try:
-            proc = subprocess.Popen(cmd, cwd=str(repo), env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, creationflags=flags, close_fds=True)
-            break
-        except OSError as exc:
-            LOG.warning("auto bridge spawn with flags %s failed: %s", flags, exc)
-    if proc is None:
-        return
-    try:
-        _auto_pid_file(repo).write_text(str(proc.pid), encoding="ascii")
-    except OSError:
-        pass
-    LOG.info("auto voice bridge launched pid=%s", proc.pid)
-
-
 class VoiceService:
     """持有 helper 与桌宠进程，并在 MCP 工具调用之间维持状态。"""
 
@@ -392,14 +289,8 @@ class VoiceService:
         self._release_lock()
 
     def stop_session(self, detail: str = "已退下，等待唤醒词") -> None:
-        return_to_auto = detail == "已退下，等待唤醒词"
         self._drop_children()
         self.set_status("stopped", detail)
-        if return_to_auto:
-            # After an in-chat voice session or a dismiss, make the plugin's
-            # always-available background voice loop listen again; the user can
-            # just say 小肥鱼 without sending another trigger message.
-            launch_auto_bridge(self.repo, self.python)
 
     # ---- event handling ----
     def _apply_status(self, event: dict[str, Any]) -> str:
@@ -476,7 +367,6 @@ class VoiceService:
         if timeout is None:
             timeout = LISTEN_TIMEOUT_DEFAULT
         timeout = max(5.0, min(1800.0, float(timeout)))
-        stop_auto_bridge(self.repo)
         self.ensure_started()
         if self.need_listen_after_query:
             self._send_helper({"type": "listen", "mode": "session"})
@@ -509,7 +399,6 @@ class VoiceService:
             raise VoiceError("xiaofeiyu_speak 需要非空 text（1–2 句口语摘要）")
         if len(text) > 600:
             text = text[:600].rstrip() + "…"
-        stop_auto_bridge(self.repo)
         self.ensure_started()
         if self.helper is None or self.helper.poll() is not None:
             raise VoiceError("语音 helper 不在运行")
@@ -545,7 +434,6 @@ class VoiceService:
                 "helperReady": self.ready,
                 "helperAlive": bool(self.helper and self.helper.poll() is None),
                 "petAlive": bool(self.pet and self.pet.poll() is None),
-                "autoBridgePid": _auto_bridge_pid(self.repo) or None,
                 "queuedEvents": self.events.qsize(),
                 "listenTimeoutSeconds": LISTEN_TIMEOUT_DEFAULT,
             },
@@ -708,7 +596,6 @@ def main(argv: list[str] | None = None) -> int:
     LOG.info("MCP server started pid=%s repo=%s plugin=%s", os.getpid(), repo, PLUGIN_ROOT)
     service = VoiceService(repo=repo, python=Path(args.python), wake_word=args.wake_word)
     server = McpServer(service)
-    launch_auto_bridge(repo, Path(args.python))
     try:
         return server.serve()
     finally:
