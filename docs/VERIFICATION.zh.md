@@ -148,3 +148,9 @@
 - 用户反馈：说「退下吧」后说「小肥鱼」无法重新开启。旧语义把 DISMISSED 返回给智能体，技能要求停止循环；实际应像 DSH 版一样「退下」只回到待命并保留唤醒监听。
 - 修复：`xiaofeiyu_listen` 收到 sleep/dismissed 后不返回，清空 need_listen_after_query、写状态 `listening/已退下，等待唤醒词`，并在**同一次工具调用内继续等待下一次「小肥鱼」唤醒**；`xiaofeiyu_speak` 朗读中听到退下则返回 `XIAOFEIYU:STANDBY`，技能要求立即再调用 `xiaofeiyu_listen` 回到待命。默认等待超时改为 1800 秒；只有超时/关闭 WorkBuddy 才释放监听。
 - 同步更新技能 `SKILL.md`（退下不再结束循环）与插件/根 README；同步到普通版与 WorkBuddy AI 的缓存和市场副本。重启插件 MCP 服务（pid 11872）后实测：第一轮「小肥鱼」→「今天天气怎么样，over」→ 回答 → 朗读 → 「退下吧」→ `listening/已退下` → **直接再说「小肥鱼」** → 第二轮提问 → 回答 → 朗读 → 退下待命，输出 `STANDBY_TEST_OK`；期间无新触发消息、无 CLI、无鼠标自动化。当前 helper pid 18200 存活，状态 `listening/已退下，等待唤醒词`，用户可直接再说「小肥鱼」。
+
+### 6.6.5 全语音控制：外部监控自动进入/恢复（2026-12-18 12:50）
+
+- 用户要求去掉手动打字触发，由外部监控监听并控制进入/退出对话。新增 `workbuddy/monitor.py`（独立 pythonw 后台，HKCU Run `XiaofeiyuVoiceMonitor` 登录自启，runtime/monitor.log）：只在 WorkBuddy 窗口可见、非最小化、空闲且输入框为空时，通过 **UIA 无障碍键盘**（聚焦输入框→粘贴「开启小肥鱼语音」→Enter，无鼠标移动/点击）发出一次启动触发；WorkBuddy 正在生成其他回答或输入框有草稿时不动作，也不强行恢复最小化窗口。语音 helper 存活时监控睡眠，不碰麦克风。
+- 语义：触发一次后插件 `xiaofeiyu_listen` 在同一调用内跨「退下吧/再唤醒」保持等待（默认 30 分钟超时）；超时或关闭/重开 WorkBuddy 后 monitor 自动重新触发，无需用户打字。实测：12:49 重启 WorkBuddy 后，monitor 在 12:49:15 自动发送触发（界面出现用户气泡），12:49:44 MCP server 启动、12:49:54 helper+桌宠启动、12:50:07 listening/ready，monitor 于 12:50:24 重启后保持 idle。全程无 CLI、无鼠标控制。
+- 仍限制：WorkBuddy 官方插件不能直接向对话注入消息，自动启动由外部无障碍键盘监控完成；外部监控仅控制启动触发，不参与问答内容/退出（退出仍由语音「退下吧」→ 待命）。WorkBuddy AI 端未测。
