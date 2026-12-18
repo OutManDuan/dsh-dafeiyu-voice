@@ -87,6 +87,10 @@ class DiscoveryTests(unittest.TestCase):
         self.assertTrue(cli.exists())
         self.assertTrue(Path(vb.discover_base_python()).exists())
 
+    def test_default_wake_word_is_xiaofeiyu(self):
+        args = vb.build_parser().parse_args([])
+        self.assertEqual(args.keyword, "小肥鱼")
+
 
 if __name__ == "__main__":
     unittest.main()

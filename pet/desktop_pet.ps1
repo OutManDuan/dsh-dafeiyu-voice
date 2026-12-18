@@ -116,9 +116,14 @@ function Get-Subtitle {
   switch ($VisualState) {
     'idle' {
       $detail = ''
-      if ($null -ne $Status) { $detail = [string]$Status.detail }
-      if ($detail -match '退下|超时') { return '已退下 · 喊“大肥鱼”唤醒' }
-      return '不工作 · 喊“大肥鱼”唤醒'
+      $wakeWord = '大肥鱼'
+      if ($null -ne $Status) {
+        $detail = [string]$Status.detail
+        if ($Status.wakeWord) { $wakeWord = ([string]$Status.wakeWord).Trim() }
+      }
+      if (-not $wakeWord) { $wakeWord = '大肥鱼' }
+      if ($detail -match '退下|超时') { return ('已退下 · 喊“{0}”唤醒' -f $wakeWord) }
+      return ('不工作 · 喊“{0}”唤醒' -f $wakeWord)
     }
     'waiting' { return '在听 · 说完请带 over' }
     'working' { return '正在思考，请稍等' }

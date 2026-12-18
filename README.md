@@ -105,9 +105,9 @@
 
 ## WorkBuddy 版语音助手（独立桥接）
 
-同一个「大肥鱼」语音助手也可以接到 **普通版 WorkBuddy**：`workbuddy/voice_bridge.py` 复用本项目已有的离线唤醒词/识别/「over」/「退下吧」打断/播报 helper、模型和桌面小人，把识别出的问题交给 **WorkBuddy 官方 CLI 的无头模式**（`codebuddy-lite-wb.mjs -p`），再按同一套“1–2 句口播摘要 + 完整回复”约定朗读第一段，完整回复保存到 `workbuddy/runtime/last_reply.txt`。默认关闭工具调用，不操作 WorkBuddy 桌面窗口、不模拟键鼠。
+同类语音助手也可以接到 **普通版 WorkBuddy**：`workbuddy/voice_bridge.py` 复用本项目已有的离线唤醒词/识别/「over」/「退下吧」打断/播报 helper、模型和桌面小人，把识别出的问题交给 **WorkBuddy 官方 CLI 的无头模式**（`codebuddy-lite-wb.mjs -p`），再按同一套“1–2 句口播摘要 + 完整回复”约定朗读第一段，完整回复保存到 `workbuddy/runtime/last_reply.txt`。默认关闭工具调用，不操作 WorkBuddy 桌面窗口、不模拟键鼠。**WorkBuddy 版默认唤醒词是「小肥鱼」，DSH 版仍是「大肥鱼」**，小人的待命提示会按当前后端显示对应唤醒词；可用 `--keyword` 修改。
 
-使用前需要：在 DSH 中停用本语音插件（避免两边抢麦克风）；用 `workbuddy/login_cli.ps1` 完成一次 WorkBuddy 官方 CLI 的 `/login`；然后运行 `workbuddy/start_voice.ps1`。详见 [`workbuddy/README.md`](workbuddy/README.md)。当前已通过 13 项桥接单元测试和真实声学回环的 mock 后端冒烟（唤醒 → over → 朗读 → 退下）；真实 WorkBuddy 回复待 CLI 完成登录后再验。
+使用前需要：在 DSH 中停用本语音插件（避免两边抢麦克风）；用 `workbuddy/login_cli.ps1` 完成一次 WorkBuddy 官方 CLI 的 `/login`；然后运行 `workbuddy/start_voice.ps1`。详见 [`workbuddy/README.md`](workbuddy/README.md)。当前已通过 14 项桥接单元测试和真实声学回环的 mock 后端冒烟（「小肥鱼」唤醒、旧「大肥鱼」不误触发 → over → 朗读 → 退下）；真实 WorkBuddy 回复待 CLI 完成登录后再验。
 
 ## 安装与启用
 

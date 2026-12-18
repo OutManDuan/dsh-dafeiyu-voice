@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""「大肥鱼」语音前端 —— WorkBuddy（普通桌面版）独立桥接。
+"""「小肥鱼」语音前端 —— WorkBuddy（普通桌面版）独立桥接。
 
 复用 dafeiyu-voice 现有的语音 helper（KWS/ASR/「over」/「退下吧」打断/播报）、
 桌面小人（pet/desktop_pet.ps1）和模型；查询通过 WorkBuddy 官方 CLI 的无头模式
@@ -10,6 +10,7 @@
   2. WorkBuddy 官方 CLI 需要单独登录一次：运行 `workbuddy/login_cli.ps1`，在出现的
      界面里输入 /login 完成浏览器登录后退出。用 `--check-workbuddy` 可检查是否可用。
   3. 运行 `workbuddy/start_voice.ps1`（或直接 `python workbuddy/voice_bridge.py`）。
+     默认唤醒词是「小肥鱼」（与 DSH 版的「大肥鱼」区分开），可用 --keyword 修改。
 
 调试：`--mock-backend` 用本地假回复代替 WorkBuddy CLI，用来验证唤醒/收音/播报链路；
 `--no-playback` 透传给语音 helper，不实际出声。
@@ -45,7 +46,7 @@ VOICE_GUIDANCE = """## 语音回答格式
 
 MOCK_REPLY = (
     "语音桥接测试成功。\n\n"
-    "这是一条模拟的 WorkBuddy 回复，用于验证「大肥鱼」唤醒、语音识别、朗读和状态切换。"
+    "这是一条模拟的 WorkBuddy 回复，用于验证「小肥鱼」唤醒、语音识别、朗读和状态切换。"
     "真实使用时请先登录 WorkBuddy CLI，然后去掉 --mock-backend。"
 )
 
@@ -357,6 +358,7 @@ class VoiceBridge:
             "state": state,
             "detail": detail,
             "processing": state == "processing",
+            "wakeWord": self.args.keyword,
             "helper": {
                 "state": "ready" if self.helper_ready else "starting",
                 "ready": self.helper_ready,
@@ -376,6 +378,7 @@ class VoiceBridge:
     # ---- helper child process ----
     def start_helper(self) -> None:
         args = [self.args.python, "-X", "utf8", self.args.helper, "--models-dir", self.args.models_dir]
+        args += ["--keyword", self.args.keyword]
         if self.args.no_playback:
             args.append("--no-playback")
         if self.args.debug_helper:
@@ -634,7 +637,8 @@ class VoiceBridge:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="大肥鱼语音前端 → WorkBuddy（普通桌面版）")
+    parser = argparse.ArgumentParser(description="小肥鱼语音前端 → WorkBuddy（普通桌面版）")
+    parser.add_argument("--keyword", default="小肥鱼", help="唤醒词（默认「小肥鱼」，与 DSH 版的「大肥鱼」区分）")
     parser.add_argument("--python", default=discover_base_python(), help="启动语音 helper 的基础 Python（默认从 .venv/pyvenv.cfg 探测）")
     parser.add_argument("--helper", default=str(REPO_ROOT / "helper" / "voice_helper.py"))
     parser.add_argument("--models-dir", default=str(REPO_ROOT / "models"))

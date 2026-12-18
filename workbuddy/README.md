@@ -1,6 +1,6 @@
-# WorkBuddy 版「大肥鱼」语音助手（独立桥接）
+# WorkBuddy 版「小肥鱼」语音助手（独立桥接）
 
-给 **普通版 WorkBuddy** 加回和 DSH 里一样的语音体验：**「大肥鱼」唤醒 → 说完带 over → 自动把问题交给 WorkBuddy → 朗读 1–2 句摘要 → 继续说 over → 说「退下吧」随时打断 → 桌面小人跟着状态做透明动画。**
+给 **普通版 WorkBuddy** 加回和 DSH 里一样的语音体验：**「小肥鱼」唤醒 → 说完带 over → 自动把问题交给 WorkBuddy → 朗读 1–2 句摘要 → 继续说 over → 说「退下吧」随时打断 → 桌面小人跟着状态做透明动画。** WorkBuddy 版默认用「小肥鱼」，DSH 版继续用「大肥鱼」，两边唤醒词不会弄混（小人也按当前状态显示对应的唤醒词）。
 
 它不是 WorkBuddy 内置的「按快捷键语音输入」；那条路没有唤醒词、没有自动发送、没有朗读。这里复用 `dafeiyu-voice` 的本地唤醒词/识别/打断/播报 helper、同一套模型和同一个透明桌面小人，只把“思考的大脑”换成 **WorkBuddy 官方 CLI 的无头模式**。
 
@@ -28,11 +28,11 @@ powershell -ExecutionPolicy Bypass -File dafeiyu-voice\workbuddy\start_voice.ps1
 
 保持窗口开着即可；要退出按 `Ctrl+C`。启动后等待就绪提示音，然后照常使用：
 
-- 说「大肥鱼」→ 提示音后，说「今天天气怎么样，over」→ 自动提交给 WorkBuddy。
+- 说「小肥鱼」→ 提示音后，说「今天天气怎么样，over」→ 自动提交给 WorkBuddy。
 - WorkBuddy 生成完会只朗读回复的**第一段摘要**；完整回复保存在 `workbuddy/runtime/last_reply.txt`，终端也会记日志。
 - 继续在同一对话里带 over 说下一句；说「退下吧」可在等待、处理、朗读中随时打断并回到待命。
 - 桌面小人和 DSH 版一致：待命中=呼吸、等待中=东张西望、工作中=冒泡、回复中=爱心跃动、出错=垂头叹气；窗口大小、位置拖动、右键复位也一样。
-- 对话模式中 30 秒不说话会自动退下；要再唤醒就再次喊「大肥鱼」。
+- 对话模式中 30 秒不说话会自动退下；要再唤醒就再次喊「小肥鱼」。
 
 ## 可选参数
 
@@ -41,6 +41,7 @@ powershell -ExecutionPolicy Bypass -File dafeiyu-voice\workbuddy\start_voice.ps1
 | 参数 | 作用 |
 | --- | --- |
 | `--mock-backend` | 不调用 WorkBuddy，用固定本地假回复验证唤醒/收音/朗读/打断链路（离线自测用） |
+| `--keyword 小肥鱼` | 修改 WorkBuddy 版唤醒词（默认「小肥鱼」，与 DSH 版的「大肥鱼」区分） |
 | `--no-pet` | 不启动桌面小人 |
 | `--no-playback` | 透传语音 helper：不实际出声（协议调试） |
 | `--allow-tools` | 允许 WorkBuddy CLI 调用工具（默认**关闭**，只做纯问答；开启后 CLI 权限行为取决于 WorkBuddy 设置） |
@@ -68,6 +69,6 @@ pet/desktop_pet.ps1（同一套 7 段透明动画差分）
 
 ## 验证记录（2026-12-18）
 
-- **单元测试**：`C:\Python313\python.exe -X utf8 -m unittest discover -s workbuddy -p 'test_*.py'` → 13 项通过（摘要抽取、Markdown 清理、CLI JSON/嵌套输出/错误解析、工具关闭默认、历史提示词、mock 取消、路径探测）。
-- **真实声学回环（mock 后端）**：播放 `tests/audio/fixtures/wake_only.wav` → 助手就绪后被唤醒；等待提示音后播放 `followup_weather_over.wav` → 进入 `processing`、假回复 `speaking`（SAPI 真实朗读摘要）→ 回到 `active/listen_session`；播放 `sleep_only.wav` → `sleep(dismissed)` 回到 `listening/已退下，等待唤醒词`。状态序列与 DSH 版相同。
+- **单元测试**：`C:\Python313\python.exe -X utf8 -m unittest discover -s workbuddy -p 'test_*.py'` → 14 项通过（摘要抽取、Markdown 清理、CLI JSON/嵌套输出/错误解析、工具关闭默认、历史提示词、mock 取消、路径探测、默认唤醒词「小肥鱼」）。
+- **真实声学回环（mock 后端）**：默认唤醒词「小肥鱼」下，旧的「大肥鱼」唤醒音频不会误触发；播放「小肥鱼」唤醒音频后进入 `active/waiting_for_over`，再说 `followup_weather_over.wav` → `processing → speaking（SAPI 真实朗读摘要）→ active/listen_session`，`sleep_only.wav` → `sleep(dismissed)` 回到 `listening/已退下，等待唤醒词`。状态序列与 DSH 版相同。
 - **真实 WorkBuddy 回复**：`--check-workbuddy` 目前返回 `Authentication required. Please use /login command to sign in to your account`；因此真实 CLI 回答要等完成上面第 2 步登录后再验证。登录完成后直接运行 `start_voice.ps1` 即可，无需改代码。
