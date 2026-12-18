@@ -109,7 +109,7 @@
 
 **现在优先用 WorkBuddy 桌面插件，只开 WorkBuddy 就能用**：`workbuddy/plugin/xiaofeiyu-voice/`（官方 Agent Plugins 1.0：技能 + 本地 MCP 连接器）已注册安装到 `~/.workbuddy/plugins/marketplaces/workbuddy-plugins-local/`；WorkBuddy 启动时自动探活本地连接器 → 插件 MCP 服务自动拉起 `voice_bridge.py --backend cli --watch-workbuddy` 和桌宠（无需 DSH、无需点击/输入，直接说「小肥鱼」；关闭 WorkBuddy 自动退出）。也可以在 WorkBuddy 对话里发「开启小肥鱼语音」，WorkBuddy 智能体会调用 MCP 工具在当前对话回答并朗读摘要。插件同步安装/注册到了 WorkBuddy AI 的 `~/.workbuddy-ai` 本地插件目录（AI 端界面尚未实测）。后台语音仍使用已登录的完整版官方 CLI（`_wb_cli_full\codebuddy.exe`，登录配置 `workbuddy/cli-home`）；`workbuddy/start_voice.ps1` 仍作为手动备用入口（默认 `--backend cli`，实验性 `--backend desktop` 的 UI 自动化需要鼠标、不推荐）。详见 [`workbuddy/README.md`](workbuddy/README.md)。
 
-测试：**23 项**桥接单元测试（含桌面事件解析；`voice_bridge` 默认 CLI 后端）、真实声学回环的 mock 冒烟、真实 CLI 回复全链路，以及插件自动启动链路：重启 WorkBuddy 后未发送任何消息，插件连接器自动探活 → `voice_bridge.py --backend cli --watch-workbuddy` 自动启动 → 真实音频「小肥鱼」→「今天天气怎么样，over」→ 真实回答摘要朗读 → 自动再听 →「退下吧」。
+测试：**24 项**桥接单元测试（含桌面事件解析、宿主环境变量隔离；`voice_bridge` 默认 CLI 后端）、真实声学回环的 mock 冒烟、真实 CLI 回复全链路，以及插件自动启动链路：重启 WorkBuddy 后未发送任何消息，插件连接器自动探活 → `voice_bridge.py --backend cli --watch-workbuddy` 自动启动 → 真实音频「小肥鱼」→「今天天气怎么样，over」→ 真实回答摘要朗读 → 自动再听 →「退下吧」。自动后台首测发现并修复：插件继承的 `CODEBUDDY_AUTH_FILE_PATH` 等会覆盖独立 CLI 登录，`cli_environment()` 已清除这些宿主环境变量。
 
 ## 安装与启用
 

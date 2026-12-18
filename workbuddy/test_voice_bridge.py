@@ -6,6 +6,7 @@ import sys
 import threading
 import unittest
 import json
+import os
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -70,6 +71,27 @@ class OutputParsingTests(unittest.TestCase):
 
 
 class PromptTests(unittest.TestCase):
+    def test_cli_environment_drops_workbuddy_desktop_auth_overrides(self):
+        keys = {
+            "CODEBUDDY_AUTH_FILE_PATH": r"C:\Users\OutMan\.workbuddy\auth\workbuddy-desktop.info",
+            "WORKBUDDY_CONFIG_DIR": r"C:\Users\OutMan\.workbuddy",
+            "CODEBUDDY_AUTH_TOKEN": "host-token",
+        }
+        old = {k: os.environ.get(k) for k in keys}
+        try:
+            os.environ.update(keys)
+            env = vb.cli_environment(Path(r"D:\dsh-workspace\dafeiyu-voice\workbuddy\cli-home"))
+            self.assertNotIn("CODEBUDDY_AUTH_FILE_PATH", env)
+            self.assertNotIn("WORKBUDDY_CONFIG_DIR", env)
+            self.assertNotIn("CODEBUDDY_AUTH_TOKEN", env)
+            self.assertTrue(env["CODEBUDDY_CONFIG_DIR"].endswith("workbuddy\\cli-home"))
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
     def test_history_and_current_question(self):
         prompt = vb.build_prompt("那明天呢？", [("今天天气？", "晴天。")])
         self.assertIn("今天天气？", prompt)

@@ -290,7 +290,38 @@ def _kill_process_tree(proc: subprocess.Popen[Any]) -> None:
         try:
             proc.kill()
         except Exception:
-            pass
+                pass
+
+
+def cli_environment(config_dir: Path | None) -> dict[str, str]:
+    """Environment for the standalone full CLI, isolated from a WorkBuddy desktop host.
+
+    Plugin MCP servers inherit WorkBuddy desktop env vars such as
+    CODEBUDDY_AUTH_FILE_PATH (pointing to the desktop's encrypted credential file)
+    and WORKBUDDY_CONFIG_DIR. If left in place the CLI tries the desktop credential
+    file instead of the standalone CLI login in workbuddy/cli-home, and returns
+    "Authentication required". Strip those host overrides before launching the CLI.
+    """
+    env = os.environ.copy()
+    env.pop("ELECTRON_RUN_AS_NODE", None)
+    drop = {
+        "CODEBUDDY_CONFIG_DIR",
+        "WORKBUDDY_CONFIG_DIR",
+        "CODEBUDDY_AUTH_FILE_PATH",
+        "WORKBUDDY_AUTH_FILE_PATH",
+        "CODEBUDDY_AUTH_SNAPSHOT_PATH",
+        "CODEBUDDY_AUTH_TOKEN",
+        "WORKBUDDY_AUTH_TOKEN",
+        "CODEBUDDY_API_KEY",
+        "WORKBUDDY_API_KEY",
+        "CODEBUDDY_AUTH_SOURCE",
+    }
+    for key in list(env):
+        if key.upper() in drop:
+            env.pop(key, None)
+    if config_dir is not None:
+        env["CODEBUDDY_CONFIG_DIR"] = str(config_dir)
+    return env
 
 
 class WorkBuddyCLI:
@@ -352,10 +383,7 @@ class WorkBuddyCLI:
                 raise Cancelled()
             return MOCK_REPLY
 
-        env = os.environ.copy()
-        env.pop("ELECTRON_RUN_AS_NODE", None)
-        if self.config_dir is not None:
-            env["CODEBUDDY_CONFIG_DIR"] = str(self.config_dir)
+        env = cli_environment(self.config_dir)
         cmd = self.command(build_prompt(text, history))
         try:
             proc = subprocess.Popen(
