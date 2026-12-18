@@ -187,15 +187,22 @@ class VoiceService:
             raise VoiceError(f"启动语音 helper 失败：{exc}") from exc
         self.ready = False
         self.helper_ready.clear()
-        self._reader_thread = threading.Thread(target=self._helper_reader, name="xiaofeiyu-helper-reader", daemon=True)
+        # Bind each reader to its own helper/queue. A terminated helper's reader may
+        # still deliver its final _eof after the next session has started; putting
+        # that EOF into the shared self.events would poison the new session.
+        events = queue.Queue()
+        self.events = events
+        self._reader_thread = threading.Thread(
+            target=self._helper_reader, args=(self.helper, events), name="xiaofeiyu-helper-reader", daemon=True
+        )
         self._reader_thread.start()
         LOG.info("voice helper started pid=%s", self.helper.pid)
         self.set_status("starting", "语音助手正在准备")
 
-    def _helper_reader(self) -> None:
-        assert self.helper is not None and self.helper.stdout is not None
+    def _helper_reader(self, helper: subprocess.Popen[Any], events: queue.Queue[dict[str, Any]]) -> None:
+        assert helper.stdout is not None
         try:
-            for line in self.helper.stdout:
+            for line in helper.stdout:
                 line = line.strip()
                 if not line:
                     continue
@@ -205,11 +212,11 @@ class VoiceService:
                     LOG.warning("helper non-JSON output: %s", line[:200])
                     continue
                 if isinstance(event, dict):
-                    self.events.put(event)
+                    events.put(event)
         except Exception as exc:  # noqa: BLE001
             LOG.warning("helper reader ended: %s", exc)
         finally:
-            self.events.put({"type": "_eof"})
+            events.put({"type": "_eof"})
 
     def _start_pet(self) -> None:
         if self.pet is not None and self.pet.poll() is None:

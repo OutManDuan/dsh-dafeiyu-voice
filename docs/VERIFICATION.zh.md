@@ -136,3 +136,9 @@
 - 现在的唯一工作方式：WorkBuddy 对话里发「开启小肥鱼语音」→ WorkBuddy 智能体使用本地连接器 `xiaofeiyu` 的 `xiaofeiyu_listen` / `xiaofeiyu_speak` → 回答来自 **当前桌面 WorkBuddy 对话的智能体**（界面可见）→ 朗读摘要 → 自动继续。需要触发一次是因为本地插件没有常驻触发器。
 - 实测（WorkBuddy 5.13.2，2026-12-18 12:35–12:36）：触发后 `xiaofeiyu_listen` 启动 helper+桌宠（helper pid 16880，pet pid 20036，MCP server pid 24788）；真实音频「小肥鱼」→「今天天气怎么样，over」→ 状态 `processing → speaking → active (在听)`，WorkBuddy 截图确认答案显示在当前对话（武汉雨雪天气表格与建议），结尾「好的，小肥鱼先退下了」；播放「退下吧」后状态停止、helper/pet 退出。测试脚本输出 `DESKTOP_PLUGIN_TEST_OK`。期间无任何 `voice_bridge.py` / CLI 进程。
 - WorkBuddy AI：桌面只插件已同步 copied/registered/enabled，未实测（CUA 访问 AI 窗口超时，不重试）。普通版 5.13.2 的插件缓存/marketplace 已同步为纯桌面版本。
+
+### 6.6.3 修复第二次语音会话“helper 已退出”误报（2026-12-18 12:40）
+
+- 现象：12:37 用户在桌面插件里第二次触发「开启小肥鱼语音」时，helper 已启动（pid 25188）但 `xiaofeiyu_listen` 立即报“语音 helper 已退出”。原因：上一轮 helper 的 reader 线程在结束时把 `_eof` 放入了共享的 `self.events`；`_drop_children()` 换成新队列后旧线程才结束，EOF 污染了新会话队列。修复：`_start_helper()` 为每个 helper 建独立 queue 并作为参数传给 `_helper_reader(helper, events)`，旧线程只写旧队列。同步到 WorkBuddy 5.13.2 普通版与 WorkBuddy AI 的缓存/市场副本；旧 MCP server 被杀后 WorkBuddy 自动重连新 server（pid 19976）。
+- 复测（纯桌面插件、无 CLI）：新 helper pid 11748 就绪后真实音频「小肥鱼」→「今天天气怎么样，over」→ WorkBuddy 当前对话回答（界面可见）→ `speaking` 摘要朗读 → `active/在听` → `退下吧` → `stopped/已退下，等待唤醒词` → `RETEST_OK`。之后再次通过对话触发「开启小肥鱼语音」，helper pid 20972、桌宠 pid 23416 正常 `listening/ready`，等待用户直接语音。
+- 当前无任何 CLI 进程、`voice_bridge.py`、`desktop_backend.py` 或 CLI 配置目录；普通版 WorkBuddy 5.13.2 窗口里「开启小肥鱼语音」会话正由插件等待语音。
