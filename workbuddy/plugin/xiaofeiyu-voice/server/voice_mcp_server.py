@@ -32,7 +32,7 @@ DEFAULT_REPO = Path(os.environ.get("XIAOFEIYU_REPO") or r"D:\dsh-workspace\dafei
 DEFAULT_PYTHON = Path(os.environ.get("XIAOFEIYU_PYTHON") or r"C:\Python313\python.exe")
 WAKE_WORD = "小肥鱼"
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-LISTEN_TIMEOUT_DEFAULT = float(os.environ.get("XIAOFEIYU_LISTEN_TIMEOUT", "540"))
+LISTEN_TIMEOUT_DEFAULT = float(os.environ.get("XIAOFEIYU_LISTEN_TIMEOUT", "1800"))
 SPEAK_TIMEOUT_DEFAULT = float(os.environ.get("XIAOFEIYU_SPEAK_TIMEOUT", "180"))
 LOG = logging.getLogger("xiaofeiyu-mcp")
 
@@ -382,23 +382,25 @@ class VoiceService:
         # If a speech result is still waiting for the next listen command, the helper
         # was already re-armed by speak(); otherwise just wait.
         deadline = time.monotonic() + timeout
-        event = self._wait_ready_or_query(deadline)
-        if event is None:
-            self.stop_session("语音已超时停止")
-            return "XIAOFEIYU:TIMEOUT 暂时没有听到新的语音提问（已停止监听以释放麦克风）。"
-        kind = event.get("type")
-        if kind == "query":
-            text = str(event.get("text") or "").strip()
-            if not text:
-                return "XIAOFEIYU:TIMEOUT 没有识别到有效语音，请再试一次。"
-            self.need_listen_after_query = True
-            self.set_status("processing", "WorkBuddy 正在思考")
-            LOG.info("voice query received (%s chars)", len(text))
-            return f"小肥鱼语音转写（用户提问）：{text}"
-        # sleep/dismissed
-        self.need_listen_after_query = False
-        self.stop_session("已退下，等待唤醒词")
-        return "XIAOFEIYU:DISMISSED 小肥鱼已退下。请不要继续调用语音工具，简短告知用户已退下即可。"
+        while True:
+            event = self._wait_ready_or_query(deadline)
+            if event is None:
+                self.stop_session("语音已超时停止")
+                return "XIAOFEIYU:TIMEOUT 暂时没有听到新的语音提问（已停止监听以释放麦克风）。"
+            kind = event.get("type")
+            if kind == "query":
+                text = str(event.get("text") or "").strip()
+                if not text:
+                    continue
+                self.need_listen_after_query = True
+                self.set_status("processing", "WorkBuddy 正在思考")
+                LOG.info("voice query received (%s chars)", len(text))
+                return f"小肥鱼语音转写（用户提问）：{text}"
+            # 用户说了「退下吧」：不结束本轮工具调用，只回到待命，继续等下一次
+            # 「小肥鱼」唤醒。与 DSH 版一致，「退下」= 退回后台待命，不是永久退出。
+            self.need_listen_after_query = False
+            self.set_status("listening", "已退下，等待唤醒词")
+            LOG.info("dismissed -> standby; continuing to wait for next wake word")
 
     def speak(self, text: str) -> str:
         text = (text or "").strip()
@@ -423,8 +425,9 @@ class VoiceService:
                 break
             if kind == "sleep" or (kind == "status" and event.get("state") == "listening" and event.get("detail") == "sleep"):
                 self.need_listen_after_query = False
-                self.stop_session("已退下，等待唤醒词")
-                return "XIAOFEIYU:DISMISSED 小肥鱼已退下。请不要继续调用语音工具，简短告知用户已退下即可。"
+                self.set_status("listening", "已退下，等待唤醒词")
+                LOG.info("dismissed during speech; back to standby")
+                return "XIAOFEIYU:STANDBY 用户说了“退下吧”，朗读已停止，小肥鱼回到待命。请立即再次调用 xiaofeiyu_listen 继续等待下一次“小肥鱼”唤醒；不要结束语音循环。"
             if kind == "query":
                 # user spoke a new question while summary was playing; keep it for next listen
                 self._pending.append(event)
@@ -453,16 +456,17 @@ TOOLS = [
         "name": "xiaofeiyu_listen",
         "description": (
             "小肥鱼语音助手：开始/继续等待语音。会启动本机麦克风、唤醒词和桌宠，并阻塞等待用户说“小肥鱼”唤醒、"
-            "带 over 说完问题；返回语音转写文本。若用户说“退下吧”，返回 XIAOFEIYU:DISMISSED。"
+            "带 over 说完问题；返回语音转写文本。用户说“退下吧”时只回到待命并继续等待下一次“小肥鱼”唤醒，"
+            "不会结束本轮等待；只有 30 分钟无语音才返回 XIAOFEIYU:TIMEOUT。"
             " Voice assistant: start or continue listening for the wake word and a question ending with 'over'; "
-            "blocks until transcription or dismissal."
+            "after '退下吧' it stays on standby and keeps waiting for the next wake word."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "timeout_seconds": {
                     "type": "number",
-                    "description": "可选：本次等待秒数（5–1800，默认 540）。通常不需要传。",
+                    "description": "可选：本次等待秒数（5–1800，默认 1800）。通常不需要传。",
                 }
             },
             "additionalProperties": False,

@@ -142,3 +142,9 @@
 - 现象：12:37 用户在桌面插件里第二次触发「开启小肥鱼语音」时，helper 已启动（pid 25188）但 `xiaofeiyu_listen` 立即报“语音 helper 已退出”。原因：上一轮 helper 的 reader 线程在结束时把 `_eof` 放入了共享的 `self.events`；`_drop_children()` 换成新队列后旧线程才结束，EOF 污染了新会话队列。修复：`_start_helper()` 为每个 helper 建独立 queue 并作为参数传给 `_helper_reader(helper, events)`，旧线程只写旧队列。同步到 WorkBuddy 5.13.2 普通版与 WorkBuddy AI 的缓存/市场副本；旧 MCP server 被杀后 WorkBuddy 自动重连新 server（pid 19976）。
 - 复测（纯桌面插件、无 CLI）：新 helper pid 11748 就绪后真实音频「小肥鱼」→「今天天气怎么样，over」→ WorkBuddy 当前对话回答（界面可见）→ `speaking` 摘要朗读 → `active/在听` → `退下吧` → `stopped/已退下，等待唤醒词` → `RETEST_OK`。之后再次通过对话触发「开启小肥鱼语音」，helper pid 20972、桌宠 pid 23416 正常 `listening/ready`，等待用户直接语音。
 - 当前无任何 CLI 进程、`voice_bridge.py`、`desktop_backend.py` 或 CLI 配置目录；普通版 WorkBuddy 5.13.2 窗口里「开启小肥鱼语音」会话正由插件等待语音。
+
+### 6.6.4 修复：说「退下吧」后不能再次唤醒（2026-12-18 12:46）
+
+- 用户反馈：说「退下吧」后说「小肥鱼」无法重新开启。旧语义把 DISMISSED 返回给智能体，技能要求停止循环；实际应像 DSH 版一样「退下」只回到待命并保留唤醒监听。
+- 修复：`xiaofeiyu_listen` 收到 sleep/dismissed 后不返回，清空 need_listen_after_query、写状态 `listening/已退下，等待唤醒词`，并在**同一次工具调用内继续等待下一次「小肥鱼」唤醒**；`xiaofeiyu_speak` 朗读中听到退下则返回 `XIAOFEIYU:STANDBY`，技能要求立即再调用 `xiaofeiyu_listen` 回到待命。默认等待超时改为 1800 秒；只有超时/关闭 WorkBuddy 才释放监听。
+- 同步更新技能 `SKILL.md`（退下不再结束循环）与插件/根 README；同步到普通版与 WorkBuddy AI 的缓存和市场副本。重启插件 MCP 服务（pid 11872）后实测：第一轮「小肥鱼」→「今天天气怎么样，over」→ 回答 → 朗读 → 「退下吧」→ `listening/已退下` → **直接再说「小肥鱼」** → 第二轮提问 → 回答 → 朗读 → 退下待命，输出 `STANDBY_TEST_OK`；期间无新触发消息、无 CLI、无鼠标自动化。当前 helper pid 18200 存活，状态 `listening/已退下，等待唤醒词`，用户可直接再说「小肥鱼」。

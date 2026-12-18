@@ -1,6 +1,6 @@
 # WorkBuddy 版「小肥鱼」语音助手（桌面插件）
 
-给 **普通版 WorkBuddy** 加回和 DSH 里一样的语音体验：**「小肥鱼」唤醒 → 说完带 over → 自动把问题交给 WorkBuddy 当前对话的智能体回答 → 朗读 1–2 句摘要 → 自动继续听下一句 → 说「退下吧」结束 → 桌面小人跟着状态做透明动画。**
+给 **普通版 WorkBuddy** 加回和 DSH 里一样的语音体验：**「小肥鱼」唤醒 → 说完带 over → 自动把问题交给 WorkBuddy 当前对话的智能体回答 → 朗读 1–2 句摘要 → 自动继续听下一句 → 说「退下吧」回到待命（再说「小肥鱼」仍可继续唤醒，不用重新开启）→ 桌面小人跟着状态做透明动画。**
 
 当前实现是 **WorkBuddy 本地插件**（官方 Agent Plugins 1.0：技能 + 本地 MCP 连接器），源码在 `workbuddy/plugin/xiaofeiyu-voice/`。**不使用 CLI、不依赖 DSH、不控制鼠标/键盘**；回答来自 WorkBuddy 桌面版当前对话里的智能体，回答原文显示在当前对话里。
 
@@ -9,12 +9,12 @@
 1. WorkBuddy 插件设置里启用 **小肥鱼语音助手**（本地市场 `workbuddy-plugins-local`）。升级插件后如未生效，退出并重开 WorkBuddy 一次。
 2. 在 WorkBuddy 里打开或新建一个对话，发送 **「开启小肥鱼语音」**（可打字，也可用 WorkBuddy 自带的语音输入）。这一步是启动语音循环的一次触发。
 3. 等约 10–15 秒模型加载、桌面小人出现并待命后，说 **「小肥鱼」**，听到应答后说问题，最后说 **`over`**。WorkBuddy 会在当前对话里回答，插件朗读回答开头的 1–2 句口语摘要，并自动再次监听。
-4. 说 **「退下吧」** 结束，语音助手和桌宠停止，麦克风释放。下次再用时再说一次「开启小肥鱼语音」。
+4. 说 **「退下吧」** 停止当前回答/朗读，回到待命；直接再说「小肥鱼」即可继续，不需要重新发「开启小肥鱼语音」。桌宠和唤醒监听会保留，直到关闭 WorkBuddy 或长时间无语音超时。
 5. 首次启用/刚刚重连时，WorkBuddy 可能提示“连接器已连上，请回复继续”；回复「继续」即可。
 
 ## 为什么需要一句“开启小肥鱼语音”
 
-WorkBuddy 的本地插件只有技能、MCP 连接器和 CLI 三类组件，没有常驻 hooks/commands/agents。MCP 工具只能在 WorkBuddy 智能体的一轮工具调用里运行，插件无法凭空向当前对话注入一条新消息；因此需要你先发一句触发语来开始。触发后整个语音循环（唤醒→提问→回答→朗读→继续听）完全自动，直到「退下吧」。
+WorkBuddy 的本地插件只有技能、MCP 连接器和 CLI 三类组件，没有常驻 hooks/commands/agents。MCP 工具只能在 WorkBuddy 智能体的一轮工具调用里运行，插件无法凭空向当前对话注入一条新消息；因此需要你先发一句触发语来开始。触发后整个语音循环（唤醒→提问→回答→朗读→继续听）完全自动，「退下吧」只回到待命并继续等待唤醒。
 
 ## 已删除的旧路线
 
@@ -28,4 +28,4 @@ WorkBuddy 的本地插件只有技能、MCP 连接器和 CLI 三类组件，没�
 - 安装位置：`~/.workbuddy/plugins/marketplaces/workbuddy-plugins-local/xiaofeiyu-voice`（普通版）；WorkBuddy AI：`~/.workbuddy-ai/plugins/marketplaces/workbuddy-plugins-local/xiaofeiyu-voice`（已安装/启用，未做端到端实测）。
 - 日志：`workbuddy/runtime/mcp-server.log`、`workbuddy/runtime/mcp-helper.stderr.log`。
 
-实测（2026-12-18 12:36，WorkBuddy 5.13.2）：桌面内工具循环完整跑通——`xiaofeiyu_listen` → 真实「小肥鱼」→「今天天气怎么样，over」→ WorkBuddy 在当前对话回答天气 → `xiaofeiyu_speak` 朗读摘要 → 自动再次 `xiaofeiyu_listen` →「退下吧」→ 停止。全程无 CLI、无鼠标自动化；结果见 `docs/VERIFICATION.zh.md`。
+实测（2026-12-18 12:36，WorkBuddy 5.13.2）：桌面内工具循环完整跑通——`xiaofeiyu_listen` → 真实「小肥鱼」→「今天天气怎么样，over」→ WorkBuddy 在当前对话回答天气 → `xiaofeiyu_speak` 朗读摘要 → 自动再次 `xiaofeiyu_listen` →「退下吧」→ 回待命 → 再次「小肥鱼」→ 第二轮提问/回答正常。全程无 CLI、无鼠标自动化；结果见 `docs/VERIFICATION.zh.md`。
