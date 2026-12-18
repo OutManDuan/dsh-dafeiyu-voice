@@ -2,6 +2,7 @@
 runtime/
 logs/
 *.log
+workbuddy/cli-home/
 tests/audio/test_run_latest.log
 
 # Python environments and caches
