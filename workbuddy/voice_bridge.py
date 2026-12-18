@@ -72,6 +72,11 @@ def discover_node() -> Path | None:
 
 
 def discover_workbuddy_cli() -> Path | None:
+    # Prefer the full interactive CLI we downloaded for /login QR. It can also run
+    # headless (-p) and shares the login saved in workbuddy/cli-home.
+    full = REPO_ROOT.parent / "_wb_cli_full" / "codebuddy.exe"
+    if full.exists():
+        return full
     candidates: list[Path] = []
     local = os.environ.get("LOCALAPPDATA")
     if local:
@@ -152,6 +157,25 @@ def parse_cli_stdout(stdout: str, stderr: str = "") -> str:
         if extracted:
             return extracted
         raise BackendError("无法从 WorkBuddy CLI 的 JSON 输出中找到回复文本")
+    if isinstance(obj, list):
+        # Full CLI --output-format json returns the whole event list:
+        # user message (with memory reminder), reasoning, assistant message, result.
+        # Never take the first item's text (it is the user's own prompt!).
+        for item in reversed(obj):
+            if not isinstance(item, dict):
+                continue
+            if item.get("type") == "result":
+                if item.get("is_error") or item.get("subtype") in ("error", "error_during_execution"):
+                    message = str(item.get("result") or "").strip() or "WorkBuddy CLI 返回错误"
+                    raise BackendError(message[:500])
+                result = item.get("result")
+                if isinstance(result, str) and result.strip():
+                    return result.strip()
+            if item.get("role") == "assistant":
+                extracted = _extract_text(item)
+                if extracted:
+                    return extracted
+        raise BackendError("无法从 WorkBuddy CLI 的 JSON 事件列表中找到助手回复")
     return text
 
 
@@ -233,6 +257,7 @@ class WorkBuddyCLI:
         mock_delay: float = 0.8,
         allow_tools: bool = False,
         extra_args: list[str] | None = None,
+        config_dir: Path | None = None,
     ) -> None:
         self.node = node
         self.cli = cli
@@ -242,15 +267,14 @@ class WorkBuddyCLI:
         self.mock_delay = mock_delay
         self.allow_tools = allow_tools
         self.extra_args = list(extra_args or [])
+        self.config_dir = config_dir
         self._proc: subprocess.Popen[Any] | None = None
         self._lock = threading.Lock()
 
     def command(self, prompt: str) -> list[str]:
-        cmd = [
-            str(self.node),
-            str(self.cli),
-            "-p",
-            prompt,
+        base = [str(self.cli)] if self.cli.suffix.lower() == ".exe" else [str(self.node), str(self.cli)]
+        cmd = base + [
+            "-p", prompt,
             "--output-format",
             "json",
             "--no-session-persistence",
@@ -280,6 +304,8 @@ class WorkBuddyCLI:
 
         env = os.environ.copy()
         env.pop("ELECTRON_RUN_AS_NODE", None)
+        if self.config_dir is not None:
+            env["CODEBUDDY_CONFIG_DIR"] = str(self.config_dir)
         cmd = self.command(build_prompt(text, history))
         try:
             proc = subprocess.Popen(
@@ -349,6 +375,7 @@ class VoiceBridge:
             mock_delay=args.mock_delay,
             allow_tools=args.allow_tools,
             extra_args=args.extra_arg,
+            config_dir=Path(args.config_dir),
         )
 
     # ---- status file (same schema as the DSH voice plugin) ----
@@ -647,6 +674,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--pet-script", default=str(REPO_ROOT / "pet" / "desktop_pet.ps1"))
     parser.add_argument("--node", default=str(discover_node() or ""))
     parser.add_argument("--workbuddy-cli", default=str(discover_workbuddy_cli() or ""))
+    parser.add_argument("--config-dir", default=str(REPO_ROOT / "workbuddy" / "cli-home"), help="WorkBuddy CLI 配置/登录目录")
     parser.add_argument("--reply-timeout", type=float, default=240.0)
     parser.add_argument("--extra-arg", action="append", default=[], help="额外传给 WorkBuddy CLI 的参数（可重复）")
     parser.add_argument("--allow-tools", action="store_true", help="允许 WorkBuddy 使用工具（默认关闭，只做问答）")
@@ -677,6 +705,7 @@ def main(argv: list[str] | None = None) -> int:
             timeout=90.0,
             allow_tools=args.allow_tools,
             extra_args=args.extra_arg,
+            config_dir=Path(args.config_dir),
         )
         try:
             answer = backend.ask("只回复四个字：测试成功", [], threading.Event())

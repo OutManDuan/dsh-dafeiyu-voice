@@ -10,7 +10,7 @@
 
 1. **先停用 DSH 里的 `dafeiyu-voice` 语音插件**（DSH → 插件管理 → 停用），否则两个程序会同时监听麦克风并争抢唤醒词。桌面小人会随 DSH 插件停用而关闭；WorkBuddy 桥接会自己再启动一个同样的小人。
 2. **登录完整版 WorkBuddy Code CLI**（只需一次）：
-   > 注意：WorkBuddy 安装包随带的 `codebuddy-lite-wb.mjs` 是 **headless bundle**，没有交互式界面，**不能 `/login`**。`login_cli.ps1` 现在会优先找 PATH / npm 全局目录里的完整版 `codebuddy`；找不到时会提示安装。完整版可先安装：`npm install -g @tencent-ai/codebuddy-code`（或使用官方安装脚本）。
+   > 注意：WorkBuddy 安装包随带的 `codebuddy-lite-wb.mjs` 是 **headless bundle**，没有交互式界面，**不能 `/login`**。完整版官方 CLI 已放在工作区 `_wb_cli_full\codebuddy.exe`；`login_cli.ps1` 默认调用它，登录配置保存在 `workbuddy/cli-home`（已 gitignore），`voice_bridge.py` 默认也用同一配置目录。若把项目拷到别处，需要同时带上 `_wb_cli_full` 或另外指定完整 CLI。
    ```powershell
    powershell -ExecutionPolicy Bypass -File dafeiyu-voice\workbuddy\login_cli.ps1
    ```
@@ -70,6 +70,7 @@ pet/desktop_pet.ps1（同一套 7 段透明动画差分）
 
 ## 验证记录（2026-12-18）
 
-- **单元测试**：`C:\Python313\python.exe -X utf8 -m unittest discover -s workbuddy -p 'test_*.py'` → 14 项通过（摘要抽取、Markdown 清理、CLI JSON/嵌套输出/错误解析、工具关闭默认、历史提示词、mock 取消、路径探测、默认唤醒词「小肥鱼」）。
+- **单元测试**：`C:\Python313\python.exe -X utf8 -m unittest discover -s workbuddy -p 'test_*.py'` → **17 项通过**（摘要抽取、Markdown 清理、CLI JSON/嵌套输出/事件列表/错误解析、`.exe` 直调、工具关闭默认、历史提示词、mock 取消、路径探测、默认唤醒词「小肥鱼」）。
 - **真实声学回环（mock 后端）**：默认唤醒词「小肥鱼」下，旧的「大肥鱼」唤醒音频不会误触发；播放「小肥鱼」唤醒音频后进入 `active/waiting_for_over`，再说 `followup_weather_over.wav` → `processing → speaking（SAPI 真实朗读摘要）→ active/listen_session`，`sleep_only.wav` → `sleep(dismissed)` 回到 `listening/已退下，等待唤醒词`。状态序列与 DSH 版相同。
-- **真实 WorkBuddy 回复**：`--check-workbuddy` 目前返回 `Authentication required. Please use /login command to sign in to your account`；因此真实 CLI 回答要等完成上面第 2 步登录后再验证。2026-12-18 实际排查发现：随安装包的 `codebuddy-lite-wb.mjs` 没有 TUI，运行 `/login` 会提示 headless bundle 不可用；尝试安装官方完整版 `@tencent-ai/codebuddy-code` 时 npm 安装停在解包阶段、官方原生安装器下载 185 MB 后报 `unexpected error occurred during installation`，都未完成。登录完成后直接运行 `start_voice.ps1` 即可，无需改代码。
+- **真实 WorkBuddy 回复（已验证，2026-12-18 11:41–11:43）**：登录配置就绪后 `--check-workbuddy` 返回「测试成功」。真实声学回环：「小肥鱼」→ 旧「大肥鱼」不误触发 → `followup_weather_over.wav`（今天天气怎么样？）→ WorkBuddy 约 14 秒返回 162 字真实回答（摘要朗读「我目前无法获取实时天气…建议查看手机天气应用…」）→ `speaking → active/listen_session` → `sleep_only.wav`（退下吧）→ `listening/已退下，等待唤醒词`。完整 CLI 的 `--output-format json` 返回事件数组（user/reasoning/assistant/result），解析器取最后的 `result`/assistant 文本，避免误取用户消息里的记忆提示。
+- **登录排查记录**：随包的 `codebuddy-lite-wb.mjs` 没有 TUI；npm 安装完整版时停在解包、官方原生安装器下载 185 MB 后报 `unexpected error occurred during installation`。最终改为直接下载解压官方完整版 zip 到 `_wb_cli_full`，用交互 `/login`（Chinese Site）扫码，登录状态写入 `workbuddy/cli-home`；`voice_bridge.py` 改用完整版 `codebuddy.exe -p` 并传 `CODEBUDDY_CONFIG_DIR`。不再使用账号加密凭据或 lite 版登录。

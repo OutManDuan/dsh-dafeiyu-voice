@@ -40,6 +40,20 @@ class OutputParsingTests(unittest.TestCase):
         out = '{"message":{"content":[{"type":"text","text":"嵌套回复"}]}}'
         self.assertEqual(vb.parse_cli_stdout(out), "嵌套回复")
 
+    def test_full_cli_event_list_uses_result_not_user_prompt(self):
+        out = (
+            '[{"type":"message","role":"user","content":[{"type":"input_text","text":"memory reminder + prompt"}]},'
+            '{"type":"reasoning"},'
+            '{"type":"message","role":"assistant","content":[{"type":"output_text","text":"测试成功"}]},'
+            '{"type":"result","subtype":"success","is_error":false,"result":"测试成功"}]'
+        )
+        self.assertEqual(vb.parse_cli_stdout(out), "测试成功")
+
+    def test_full_cli_event_list_error(self):
+        out = '[{"type":"result","is_error":true,"result":"Authentication required"}]'
+        with self.assertRaises(vb.BackendError):
+            vb.parse_cli_stdout(out)
+
     def test_plain_text_fallback(self):
         self.assertEqual(vb.parse_cli_stdout(" 纯文本回复 \n"), "纯文本回复")
 
@@ -75,6 +89,12 @@ class PromptTests(unittest.TestCase):
         cancel.set()
         with self.assertRaises(vb.Cancelled):
             backend.ask("你好", [], cancel)
+
+    def test_full_cli_executable_runs_without_node_prefix(self):
+        backend = vb.WorkBuddyCLI(node=Path("node.exe"), cli=Path("codebuddy.exe"), cwd=Path("."))
+        cmd = backend.command("你好")
+        self.assertEqual(cmd[0], "codebuddy.exe")
+        self.assertNotIn("node.exe", cmd)
 
 
 class DiscoveryTests(unittest.TestCase):
