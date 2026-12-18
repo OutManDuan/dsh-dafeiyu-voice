@@ -5,10 +5,12 @@ from __future__ import annotations
 import sys
 import threading
 import unittest
+import json
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import voice_bridge as vb  # noqa: E402
+import desktop_backend as db  # noqa: E402
 
 
 class SummaryTests(unittest.TestCase):
@@ -110,6 +112,64 @@ class DiscoveryTests(unittest.TestCase):
     def test_default_wake_word_is_xiaofeiyu(self):
         args = vb.build_parser().parse_args([])
         self.assertEqual(args.keyword, "小肥鱼")
+
+    def test_default_backend_is_cli(self):
+        args = vb.build_parser().parse_args([])
+        self.assertEqual(args.backend, "cli")
+
+
+class DesktopEventParsingTests(unittest.TestCase):
+    def test_uses_latest_assistant_after_our_prompt_only(self):
+        events = [
+            {"type": "message", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "上一条旧回答"}]},
+            {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<user_query>请只回复：收到。</user_query>"}]},
+            {"type": "message", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "收到。"}]},
+            {"type": "acp-terminal-state", "stopReason": "end_turn"},
+        ]
+        st = db.analyze_desktop_events(events, "请只回复：收到。")
+        self.assertTrue(st.seen_user)
+        self.assertTrue(st.done)
+        self.assertEqual(st.reply, "收到。")
+        self.assertIsNone(st.error)
+
+    def test_tool_intermediate_message_uses_latest_completed_assistant(self):
+        events = [
+            {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "今天天气怎么样？"}]},
+            {"type": "message", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "正在查天气。"}]},
+            {"type": "function_call", "name": "WebSearch"},
+            {"type": "message", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "今天多云，22 度。"}]},
+            {"type": "acp-terminal-state", "stopReason": "end_turn"},
+        ]
+        st = db.analyze_desktop_events(events, "今天天气怎么样？")
+        self.assertEqual(st.reply, "今天多云，22 度。")
+        self.assertTrue(st.done)
+
+    def test_terminal_error_is_reported(self):
+        events = [
+            {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "你好"}]},
+            {"type": "acp-terminal-state", "stopReason": "error"},
+        ]
+        st = db.analyze_desktop_events(events, "你好")
+        self.assertTrue(st.done)
+        self.assertIsNotNone(st.error)
+
+    def test_composer_placeholder_detection(self):
+        self.assertTrue(db._is_empty_composer("\ufeff\n今天帮你做些什么？@ 添加上下文，/调用技能与指令"))
+        self.assertTrue(db._is_empty_composer(""))
+        self.assertFalse(db._is_empty_composer("这是我还没发送的草稿"))
+
+    def test_wait_for_reply_reads_appended_transcript(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "conversation.jsonl"
+            report.write_text('{"type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":"旧回答"}]}\n', encoding="utf-8")
+            before = db.transcript_snapshot(Path(tmp))
+            with report.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "message", "role": "user", "content": [{"type": "input_text", "text": "测试桌面后端"}]}, ensure_ascii=False) + "\n")
+                fh.write(json.dumps({"type": "message", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "桌面后端回复"}]}, ensure_ascii=False) + "\n")
+                fh.write(json.dumps({"type": "acp-terminal-state", "stopReason": "end_turn"}) + "\n")
+            reply = db.wait_for_desktop_reply(Path(tmp), "测试桌面后端", before, 5.0, threading.Event())
+            self.assertEqual(reply, "桌面后端回复")
 
 
 if __name__ == "__main__":

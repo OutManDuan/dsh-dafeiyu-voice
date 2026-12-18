@@ -6,6 +6,15 @@
 
 > 当前只使用 WorkBuddy 官方命令行 `codebuddy-lite-wb.mjs -p` 做一问一答；默认关闭工具调用，不直接操作 WorkBuddy 桌面窗口。**需要先用官方 CLI 单独登录一次**（`~/.codebuddy` 与桌面版账号体系相互独立，浏览器登录很快）。
 
+## WorkBuddy 桌面插件（推荐：只开 WorkBuddy 就能用）
+
+`workbuddy/plugin/xiaofeiyu-voice/` 是官方 Agent Plugins 1.0 结构的本地插件（技能 + 本地 MCP 连接器）。已注册到 `~/.workbuddy/plugins/marketplaces/workbuddy-plugins-local/`，也复制注册到了 WorkBuddy AI 的 `~/.workbuddy-ai/plugins/marketplaces/workbuddy-plugins-local/`。
+
+- **后台语音（打开即用）**：WorkBuddy 启动时自动探活已启用的本地连接器 → 启动插件 MCP 服务 → 自动拉起 `voice_bridge.py --backend cli --watch-workbuddy` 和桌宠。无需 DSH、无需点击/输入文字，小人出现后直接喊「小肥鱼」即可。关闭 WorkBuddy 时 `--watch-workbuddy` 会自动退出语音服务。
+- **对话内语音（可选）**：在 WorkBuddy 对话里发「开启小肥鱼语音」，WorkBuddy 智能体会通过 MCP 工具 `xiaofeiyu_listen` / `xiaofeiyu_speak` 在当前对话回答并朗读摘要，然后自动继续听；说「退下吧」后插件自动恢复后台语音。
+- 第一次安装/升级后如未自动出现小人：在 WorkBuddy 里发一次「开启小肥鱼语音」触发连接；连接器首次连上的一轮可能需要按提示回复「继续」。详见 `workbuddy/plugin/xiaofeiyu-voice/README.md`。
+- 本地插件规范（技能/MCP/CLI）**不支持 hooks/commands**；插件不控制鼠标/键盘，也不把用户消息注入气泡。自动后台模式的回答源是本仓库已登录的 WorkBuddy CLI，对话内模式的回答源是当前 WorkBuddy 智能体。
+
 ## 一次性准备
 
 1. **先停用 DSH 里的 `dafeiyu-voice` 语音插件**（DSH → 插件管理 → 停用），否则两个程序会同时监听麦克风并争抢唤醒词。桌面小人会随 DSH 插件停用而关闭；WorkBuddy 桥接会自己再启动一个同样的小人。

@@ -106,6 +106,14 @@
 - **真实声学回环（非 mock，11:43）**：真实麦克风/扬声器播放「小肥鱼。」→ `active/keyword_detected` → `waiting_for_over`；播放「今天天气怎么样，over」→ `processing/query_followup` → `speaking` → `active/listen_session`；真实 WorkBuddy 返回 162 字回答，摘要正确抽取并 SAPI 朗读；播放「退下吧」→ `listening/已退下，等待唤醒词`。日志见 `workbuddy/runtime/workbuddy-voice.log` 11:43 段，回答保留在 `runtime/last_reply.txt`。桥接 PID 12440、helper PID 2596、桌宠 PID 9104，监听词「小肥鱼」。
 - **历史故障（10:55）**：唤醒与收音正常，但 CLI 未登录返回 `Authentication required...`；随包的 `codebuddy-lite-wb.mjs` 是 headless bundle 无 `/login`，npm/原生安装尝试未完成。最终用官方完整版 zip 扫码登录解决。工作目录期间已迁至 `D:\dsh-workspace`，C 旧路径只留 junction，实际文件 0 MB。
 
+### 6.6.1 WorkBuddy 本地插件（2026-12-18）
+
+- 新建官方 Agent Plugins 1.0 插件 `workbuddy/plugin/xiaofeiyu-voice/`（申请类型：技能 `xiaofeiyu-voice` + 本地 MCP 连接器 `xiaofeiyu`，图标 `ai.workbuddy/assets/icon.svg`，无 token/OAuth）。官方 `validate_plugin.py` 通过（仅提示 local-process 审核），`register_plugin.py` 已注册到 `~/.workbuddy/plugins/marketplaces/workbuddy-plugins-local`，并同步注册到 `~/.workbuddy-ai/plugins/marketplaces/workbuddy-plugins-local`。
+- MCP 服务 `server/voice_mcp_server.py`（stdio JSON-RPC 2.0；无第三方 MCP 依赖）提供 `xiaofeiyu_listen`、`xiaofeiyu_speak`、`xiaofeiyu_status`；自动启动时通过 `launch_auto_bridge()` 运行 `voice_bridge.py --backend cli --watch-workbuddy`（DETACHED 进程，`--watch-workbuddy` 在 WorkBuddy 桌面进程退出后自动停止），并用 `workbuddy/runtime/mcp-voice.lock` 限制对话内工具语音会话。
+- **实测 A（只开 WorkBuddy，零消息触发）**：WorkBuddy 升级到 5.13.2 并重启后，其 daemon 日志 `[MCP-AuthDiag] stdio-connected connector:xiaofeiyu-voice.xiaofeiyu` 自动拉起插件的 MCP 服务；MCP 启动后自动拉起 `voice_bridge.py` + helper + 桌宠。未向 WorkBuddy 发任何消息，真实声学回环状态：`listening/ready` → `active/keyword_detected` → `active/waiting_for_over` → `processing` → `speaking/正在朗读 WorkBuddy 的回复` → `active/listen_session` → `listening/已退下，等待唤醒词`，脚本输出 `PLUGIN_AUDIO_OK`（`_wb_plugin_audio_test.py` 临时脚本已删）。
+- **实测 B（对话内工具循环）**：先发「开启小肥鱼语音」，WorkBuddy 智能体经内置连接器重连后（日志 `stdio-connected`），第 2 条「继续」触发 `xiaofeiyu_listen`；真实「小肥鱼」→「今天天气怎么样，over」→ WorkBuddy 在当前对话回答天气（含搜索/表格）→ 调用 `xiaofeiyu_speak` 朗读 1–2 句摘要 → 自动再次调用 `xiaofeiyu_listen`；用户说「退下吧」或 KWS 识别到后返回 DISMISSED，智能体回应「小肥鱼已经退下了」。**全程无鼠标/键盘自动化**（旧的 `desktop_backend.py` 已停止作为默认路径，`--backend` 默认已恢复为 `cli`）。
+- **WorkBuddy AI 5.12.5 国际版**：插件及 workbuddy-plugins-local marketplace 已复制/注册到 `~/.workbuddy-ai`，`enabledPlugins` 已置 true；AI 启动日志显示成功安装插件缓存 `plugins/cache/workbuddy-plugins-local/xiaofeiyu-voice/1.0.0`、`.in_use/20608`。AI 端未取得 Computer Use 授权（APP_ACCESS_TIMED_OUT），无法在界面里发触发语，因此 **AI 端仅完成安装/注册，未做端到端实测**；其 5.12.5 本地插件模型/连接器规则与普通版 5.13.2 基本同构，预期兼容。
+
 ## 7. 安装/启用状态
 
 - 本地以目录 bundle 方式安装到 DSH profile `desktop`，`plugin_manager install_bundle` 返回 `application: applied`、无 warnings；重新启用后 helper 以基础 Python 启动、`ready: true`、状态 `listening`。

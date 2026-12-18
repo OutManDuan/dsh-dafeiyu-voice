@@ -1,0 +1,47 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "xiaofeiyu-voice",
+  "version": "1.0.0",
+  "description": "小肥鱼语音对话插件：在 WorkBuddy 内用唤醒词开始语音问答、听取简短播报，并可将回复显示在当前对话。",
+  "author": {
+    "name": "OutManDuan",
+    "url": "https://github.com/OutManDuan/dsh-dafeiyu-voice"
+  },
+  "keywords": [
+    "voice",
+    "小肥鱼",
+    "语音助手",
+    "speech",
+    "wake word"
+  ],
+  "extensions": {
+    "ai.workbuddy": {
+      "schemaVersion": "1.0.0",
+      "display": {
+        "displayName": {
+          "zh": "小肥鱼语音助手",
+          "en": "Xiaofeiyu Voice Assistant"
+        },
+        "description": {
+          "zh": "本地语音唤醒、语音提问、摘要朗读与「退下吧」打断，搭配 WorkBuddy 桌面小人。",
+          "en": "Local wake-word voice conversation, spoken summaries, dismiss phrase and a desktop mascot for WorkBuddy."
+        }
+      },
+      "connectors": [
+        {
+          "id": "xiaofeiyu-voice.xiaofeiyu",
+          "name": "xiaofeiyu",
+          "displayName": {
+            "zh": "小肥鱼本地语音",
+            "en": "Xiaofeiyu Local Voice"
+          },
+          "description": {
+            "zh": "在本机运行麦克风监听、语音识别、朗读与桌宠，无需云端服务。",
+            "en": "Runs local microphone listening, speech recognition, playback and the desktop pet; no cloud service required."
+          },
+          "provider": "xiaofeiyu-local"
+        }
+      ]
+    }
+  }
+}

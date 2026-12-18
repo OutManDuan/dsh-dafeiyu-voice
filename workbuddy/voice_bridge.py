@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
 import json
 import logging
 import os
@@ -31,6 +32,8 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+from desktop_backend import DesktopCancelled, DesktopError, WorkBuddyDesktopBackend
 
 LOG = logging.getLogger("workbuddy-voice")
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -49,6 +52,53 @@ MOCK_REPLY = (
     "这是一条模拟的 WorkBuddy 回复，用于验证「小肥鱼」唤醒、语音识别、朗读和状态切换。"
     "真实使用时请先登录 WorkBuddy CLI，然后去掉 --mock-backend。"
 )
+
+
+def _workbuddy_desktop_running() -> bool:
+    """Return True if either WorkBuddy desktop main process (ordinary or AI) is alive."""
+    try:
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+        class PROCESSENTRY32W(ctypes.Structure):
+            _fields_ = [
+                ("dwSize", wintypes.DWORD),
+                ("cntUsage", wintypes.DWORD),
+                ("th32ProcessID", wintypes.DWORD),
+                ("th32DefaultHeapID", ctypes.c_void_p),
+                ("th32ModuleID", wintypes.DWORD),
+                ("cntThreads", wintypes.DWORD),
+                ("th32ParentProcessID", wintypes.DWORD),
+                ("pcPriClassBase", ctypes.c_long),
+                ("dwFlags", wintypes.DWORD),
+                ("szExeFile", wintypes.WCHAR * 260),
+            ]
+
+        kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+        kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+        kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        snapshot = kernel32.CreateToolhelp32Snapshot(0x00000002, 0)
+        if snapshot in (None, wintypes.HANDLE(-1).value):
+            return True  # fail-open: don't exit the bridge if the OS query fails
+        try:
+            entry = PROCESSENTRY32W()
+            entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+            if not kernel32.Process32FirstW(snapshot, ctypes.byref(entry)):
+                return True
+            while True:
+                exe = entry.szExeFile.lower()
+                if exe in ("workbuddy-app.exe", "workbuddyai-app.exe", "workbuddy ai.exe"):
+                    return True
+                if not kernel32.Process32NextW(snapshot, ctypes.byref(entry)):
+                    break
+            return False
+        finally:
+            kernel32.CloseHandle(snapshot)
+    except Exception:  # noqa: BLE001 - fail-open; never kill the assistant on a watcher error
+        return True
 
 
 class Cancelled(Exception):
@@ -366,17 +416,30 @@ class VoiceBridge:
         self.history: list[tuple[str, str]] = []
         self.speak_events: dict[str, threading.Event] = {}
         self.write_lock = threading.Lock()
-        self.backend = WorkBuddyCLI(
-            node=Path(args.node),
-            cli=Path(args.workbuddy_cli),
-            cwd=Path(args.workspace_dir).resolve(),
-            timeout=args.reply_timeout,
-            mock=args.mock_backend,
-            mock_delay=args.mock_delay,
-            allow_tools=args.allow_tools,
-            extra_args=args.extra_arg,
-            config_dir=Path(args.config_dir),
-        )
+        if args.mock_backend:
+            self.backend = WorkBuddyCLI(
+                node=Path(args.node),
+                cli=Path(args.workbuddy_cli),
+                cwd=Path(args.workspace_dir).resolve(),
+                timeout=args.reply_timeout,
+                mock=True,
+                mock_delay=args.mock_delay,
+                allow_tools=args.allow_tools,
+                extra_args=args.extra_arg,
+                config_dir=Path(args.config_dir),
+            )
+        elif args.backend == "desktop":
+            self.backend = WorkBuddyDesktopBackend(timeout=args.reply_timeout)
+        else:
+            self.backend = WorkBuddyCLI(
+                node=Path(args.node),
+                cli=Path(args.workbuddy_cli),
+                cwd=Path(args.workspace_dir).resolve(),
+                timeout=args.reply_timeout,
+                allow_tools=args.allow_tools,
+                extra_args=args.extra_arg,
+                config_dir=Path(args.config_dir),
+            )
 
     # ---- status file (same schema as the DSH voice plugin) ----
     def set_status(self, state: str, detail: str = "") -> None:
@@ -562,12 +625,12 @@ class VoiceBridge:
         LOG.info("query: %s", text)
         try:
             reply = self.backend.ask(text, history, cancel_event)
-        except Cancelled:
+        except (Cancelled, DesktopCancelled):
             return
         except Exception as exc:  # backend error should speak and return to session
             LOG.error("WorkBuddy 回复失败: %s", exc)
             if generation == self.generation and not self.stop_event.is_set():
-                self._say_and_finish("WorkBuddy 暂时没有回答上来，请检查电脑上的登录或网络。", generation)
+                self._say_and_finish("WorkBuddy 暂时没有回答上来，请检查电脑上的 WorkBuddy 或网络。", generation)
             return
         if generation != self.generation or self.stop_event.is_set():
             return
@@ -616,10 +679,18 @@ class VoiceBridge:
         try:
             self.start_helper()
             self.start_pet()
+            next_watch = time.monotonic() + 2.0
             while not self.stop_event.is_set():
                 try:
                     kind, event = self.events.get(timeout=0.2)
                 except queue.Empty:
+                    kind, event = None, None
+                if self.args.watch_workbuddy and time.monotonic() >= next_watch:
+                    next_watch = time.monotonic() + 2.5
+                    if not _workbuddy_desktop_running():
+                        LOG.info("WorkBuddy desktop process exited; stopping voice bridge")
+                        break
+                if kind is None:
                     continue
                 if kind == "helper":
                     self.handle_helper_event(event)
@@ -675,6 +746,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--node", default=str(discover_node() or ""))
     parser.add_argument("--workbuddy-cli", default=str(discover_workbuddy_cli() or ""))
     parser.add_argument("--config-dir", default=str(REPO_ROOT / "workbuddy" / "cli-home"), help="WorkBuddy CLI 配置/登录目录")
+    parser.add_argument(
+        "--backend",
+        choices=("desktop", "cli"),
+        default="cli",
+        help="回答来源：cli=登录后的 WorkBuddy 无头 CLI（默认）；desktop=实验性 UI 自动化后端（需要点击鼠标，不推荐；桌面端请用 WorkBuddy 插件）",
+    )
     parser.add_argument("--reply-timeout", type=float, default=240.0)
     parser.add_argument("--extra-arg", action="append", default=[], help="额外传给 WorkBuddy CLI 的参数（可重复）")
     parser.add_argument("--allow-tools", action="store_true", help="允许 WorkBuddy 使用工具（默认关闭，只做问答）")
@@ -683,7 +760,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--debug-helper", action="store_true")
     parser.add_argument("--mock-backend", action="store_true", help="不调用 WorkBuddy；用固定假回复验证语音链路")
     parser.add_argument("--mock-delay", type=float, default=0.8)
-    parser.add_argument("--check-workbuddy", action="store_true", help="发送一条最小无工具提示，检查 CLI 登录是否可用后退出")
+    parser.add_argument("--check-workbuddy", action="store_true", help="发送一条最小测试提示，检查当前后端是否可用后退出")
+    parser.add_argument("--watch-workbuddy", action="store_true", help="当 WorkBuddy 桌面进程全部退出时自动停止（插件自动启动时使用）")
     return parser
 
 
@@ -694,6 +772,15 @@ def main(argv: list[str] | None = None) -> int:
         if args.mock_backend:
             print("mock-backend：跳过 WorkBuddy CLI 检查")
             return 0
+        if args.backend == "desktop":
+            backend = WorkBuddyDesktopBackend(timeout=min(args.reply_timeout, 120.0))
+            try:
+                answer = backend.check()
+                print(answer)
+                return 0
+            except Exception as exc:  # noqa: BLE001
+                print("WorkBuddy 桌面版检查失败：", exc)
+                return 1
         if not args.node or not args.workbuddy_cli:
             print("找不到 WorkBuddy CLI 或 Node：请用 --node / --workbuddy-cli 指定。")
             return 2
@@ -715,7 +802,7 @@ def main(argv: list[str] | None = None) -> int:
             print("WorkBuddy CLI 检查失败：", exc)
             print("请先运行 workbuddy/login_cli.ps1 完成一次 /login 登录。")
             return 1
-    if not args.mock_backend and (not args.node or not args.workbuddy_cli):
+    if not args.mock_backend and args.backend == "cli" and (not args.node or not args.workbuddy_cli):
         print("找不到 WorkBuddy CLI 或 Node。请用 --node / --workbuddy-cli 指定，或先安装/启动普通 WorkBuddy。")
         return 2
     bridge = VoiceBridge(args)
