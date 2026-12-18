@@ -1,16 +1,30 @@
 ﻿$ErrorActionPreference = 'Stop'
-# WorkBuddy 官方 CLI 的单独登录（只需一次）。
-# 打开后请输入 /login 回车，按提示在浏览器完成登录；成功后退出（Ctrl+C 两次）。
-$node = Get-ChildItem "$env:USERPROFILE\.workbuddy\binaries\node\versions" -Recurse -Depth 2 -Filter 'node.exe' -ErrorAction SilentlyContinue |
-  Sort-Object FullName -Descending | Select-Object -First 1
-$cli = Get-ChildItem 'D:\app\WorkBuddy\versions' -Recurse -Depth 6 -Filter 'codebuddy-lite-wb.mjs' -ErrorAction SilentlyContinue |
-  Sort-Object FullName -Descending | Select-Object -First 1
-if (-not $node -or -not $cli) {
-  Write-Host '找不到 WorkBuddy 的 Node 或 CLI。请确认普通 WorkBuddy 已安装并能启动。'
+# WorkBuddy 官方 CLI 的登录辅助。
+# 重要：WorkBuddy 安装包自带的 codebuddy-lite-wb.mjs 是 headless bundle，没有交互式
+# TUI，无法执行 /login。这里优先寻找 PATH / npm 全局目录里的完整版 codebuddy CLI；
+# 找不到就给出明确说明，不再误启动 lite 版。
+$full = $null
+$cmd = Get-Command codebuddy -ErrorAction SilentlyContinue
+if ($cmd -and $cmd.Source -notmatch 'codebuddy-lite-wb') { $full = $cmd.Source }
+if (-not $full) {
+  foreach ($candidate in @(
+      (Join-Path $env:APPDATA 'npm\codebuddy.ps1'),
+      (Join-Path $env:APPDATA 'npm\codebuddy.cmd'),
+      (Join-Path $env:LOCALAPPDATA 'Programs\codebuddy\codebuddy.exe')
+    )) {
+    if (Test-Path -LiteralPath $candidate) { $full = $candidate; break }
+  }
+}
+if (-not $full) {
+  Write-Host '没有找到带交互界面的完整版 WorkBuddy Code CLI。'
+  Write-Host 'WorkBuddy 安装包里的 codebuddy-lite-wb.mjs 是 headless 精简版，没有 /login，不能用来登录。'
+  Write-Host '请先安装官方完整版代码助手 CLI，例如在已联网的 PowerShell 里运行：'
+  Write-Host '  npm install -g @tencent-ai/codebuddy-code'
+  Write-Host '装好后重新运行本脚本，在 TUI 里输入 /login 回车，按浏览器提示登录，然后退出。'
   exit 1
 }
-Write-Host '即将进入 WorkBuddy CLI 交互界面。'
-Write-Host '1) 输入 /login 回车；2) 在浏览器完成登录；3) 登录成功后输入 /exit 或按两次 Ctrl+C 退出。'
-Write-Host ''
+Write-Host '即将启动完整版 WorkBuddy Code CLI。'
+Write-Host '1) 输入 /login 回车；2) 按浏览器提示完成登录；3) 成功后退出（/exit 或两次 Ctrl+C）。'
 Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
-& $node.FullName $cli.FullName @args
+& $full @args
+exit $LASTEXITCODE

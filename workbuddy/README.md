@@ -9,7 +9,8 @@
 ## 一次性准备
 
 1. **先停用 DSH 里的 `dafeiyu-voice` 语音插件**（DSH → 插件管理 → 停用），否则两个程序会同时监听麦克风并争抢唤醒词。桌面小人会随 DSH 插件停用而关闭；WorkBuddy 桥接会自己再启动一个同样的小人。
-2. **登录 WorkBuddy 官方 CLI**（只需一次）：
+2. **登录完整版 WorkBuddy Code CLI**（只需一次）：
+   > 注意：WorkBuddy 安装包随带的 `codebuddy-lite-wb.mjs` 是 **headless bundle**，没有交互式界面，**不能 `/login`**。`login_cli.ps1` 现在会优先找 PATH / npm 全局目录里的完整版 `codebuddy`；找不到时会提示安装。完整版可先安装：`npm install -g @tencent-ai/codebuddy-code`（或使用官方安装脚本）。
    ```powershell
    powershell -ExecutionPolicy Bypass -File dafeiyu-voice\workbuddy\login_cli.ps1
    ```
@@ -64,11 +65,11 @@ pet/desktop_pet.ps1（同一套 7 段透明动画差分）
 - 回复格式指导通过 CLI `--append-system-prompt` 注入（先 1–2 句口播摘要，空行后完整回答）；每个语音对话的历史（最近 3 轮）会写进下一次提示词，因此同一次唤醒内能连续追问。每次请求是独立的 CLI 会话（`--no-session-persistence`），不会显示在 WorkBuddy 桌面版的对话列表里；消耗的是你 WorkBuddy CLI 账号的额度。
 - WorkBuddy 返回的完整正文保存到 `workbuddy/runtime/last_reply.txt`；如果不只想要摘要，可以之后在这份文件里查看（暂时没有 WorkBuddy 版的文字聊天窗口）。
 - 不使用 WorkBuddy 桌面窗口、不模拟鼠标键盘、不抓屏；仅调用其随安装包提供的官方 CLI。
-- WorkBuddy CLI 的登录态独立于桌面版；如果更新或切换账号后失效，重新运行 `login_cli.ps1` 即可。
+- WorkBuddy CLI 的登录态独立于桌面版；如果更新或切换账号后失效，重新在完整版 CLI 里登录即可。随包的 lite 版只能跑 `-p` 无头问答，不能登录。
 - WorkBuddy 升级可能改变 CLI 参数/输出格式：脚本里已做 JSON/文本两种输出容错；若 WorkBuddy 版本更新后失败，可先跑 `--check-workbuddy` 看报错。
 
 ## 验证记录（2026-12-18）
 
 - **单元测试**：`C:\Python313\python.exe -X utf8 -m unittest discover -s workbuddy -p 'test_*.py'` → 14 项通过（摘要抽取、Markdown 清理、CLI JSON/嵌套输出/错误解析、工具关闭默认、历史提示词、mock 取消、路径探测、默认唤醒词「小肥鱼」）。
 - **真实声学回环（mock 后端）**：默认唤醒词「小肥鱼」下，旧的「大肥鱼」唤醒音频不会误触发；播放「小肥鱼」唤醒音频后进入 `active/waiting_for_over`，再说 `followup_weather_over.wav` → `processing → speaking（SAPI 真实朗读摘要）→ active/listen_session`，`sleep_only.wav` → `sleep(dismissed)` 回到 `listening/已退下，等待唤醒词`。状态序列与 DSH 版相同。
-- **真实 WorkBuddy 回复**：`--check-workbuddy` 目前返回 `Authentication required. Please use /login command to sign in to your account`；因此真实 CLI 回答要等完成上面第 2 步登录后再验证。登录完成后直接运行 `start_voice.ps1` 即可，无需改代码。
+- **真实 WorkBuddy 回复**：`--check-workbuddy` 目前返回 `Authentication required. Please use /login command to sign in to your account`；因此真实 CLI 回答要等完成上面第 2 步登录后再验证。2026-12-18 实际排查发现：随安装包的 `codebuddy-lite-wb.mjs` 没有 TUI，运行 `/login` 会提示 headless bundle 不可用；尝试安装官方完整版 `@tencent-ai/codebuddy-code` 时 npm 安装停在解包阶段、官方原生安装器下载 185 MB 后报 `unexpected error occurred during installation`，都未完成。登录完成后直接运行 `start_voice.ps1` 即可，无需改代码。
