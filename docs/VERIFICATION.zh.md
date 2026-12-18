@@ -97,6 +97,13 @@
 - **大小/位置反馈迭代**：第一版放大到 220×136、胶囊约 160×63，用户说「提示框太大」；缩到窗口 196×128、胶囊 146×44，用户说「挡的有点太多」；窗口加高到 196×140，重叠约 31/118 px，用户说「框可以再小一点」；最终去掉胶囊里的圆点、收紧 Padding 为 `8,2,8,3`、圆角 12、边框 1 px、字号 13 / 9.5，得到约 **126×39 px** 的小胶囊，窗口加高到 **196×136**、胶囊底边距 4 px，向上只遮住人物下约 **30 / 118 px（25.4%，约四分之一）**。角色仍为 118 DIP，待机/等待/工作/回复/启动/出错/暂停 7 段 12 fps 透明动画及拖动/右键复位不变。
 - `_pet_preview7/8/9/10/11/12` 逐次截图对比（白底胶囊 bbox 实测：146×44 → 126×39，重叠 41 → 31 → 30 px）；最终以 `_pet_preview12` 重拼 `docs/pet-states-preview.png`。Node 93/93 通过（版本 0.5.1）；音频/helper 逻辑未改，沿用 30/30 结果。
 
+### 6.6 WorkBuddy 版「大肥鱼」独立桥接（2026-12-18）
+
+- 用户要求给普通版 WorkBuddy（5.13.1）也加上同样的唤醒词/朗读/退下吧/桌宠体验；内置语音输入没有唤醒词、不自动发送也不朗读，不满足要求。新增独立桥接 `workbuddy/voice_bridge.py`：复用 `helper/voice_helper.py`、模型和 `pet/desktop_pet.ps1`；语音问题通过 WorkBuddy 官方 CLI 无头模式（`codebuddy-lite-wb.mjs -p --output-format json --tools ""`）交给 WorkBuddy，沿用“第一段 1–2 句口播摘要 + 完整回答”的指导；完整回复写入 `workbuddy/runtime/last_reply.txt`；状态文件供小人显示 7 段透明动画。
+- **单元测试**：`C:\Python313\python.exe -X utf8 -m unittest discover -s workbuddy -p 'test_*.py'` 13 项通过（摘要/Markdown、CLI JSON/嵌套输出/错误解析、默认关闭工具、历史提示词、mock 取消、路径探测）。
+- **真实声学回环（mock 后端）**：`wake_only.wav` → `active/keyword_detected → active/waiting_for_over`；`followup_weather_over.wav` → `processing/query_followup → speaking（SAPI 朗读 mock 摘要）→ active/listen_session`；`sleep_only.wav` → `listening/已退下，等待唤醒词`；日志/状态序列与 DSH 版一致。另跑了一次带桌宠的 `--no-playback` 桥接，`pet.log` 显示 `animations loaded`、`starting → idle`，并随桥接退出清理。
+- **真实 WorkBuddy CLI**：`--check-workbuddy` 返回 `WorkBuddy CLI 没有输出：Authentication required. Please use /login command to sign in to your account`。WorkBuddy CLI 账号独立于桌面版，需要用户在 `workbuddy/login_cli.ps1` 的官方 `/login` 流程完成登录后才能做真实回复验收；登录后运行 `workbuddy/start_voice.ps1`。
+
 ## 7. 安装/启用状态
 
 - 本地以目录 bundle 方式安装到 DSH profile `desktop`，`plugin_manager install_bundle` 返回 `application: applied`、无 warnings；重新启用后 helper 以基础 Python 启动、`ready: true`、状态 `listening`。

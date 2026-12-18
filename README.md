@@ -103,6 +103,12 @@
 - 诊断：`runtime/pet.log` 记录小人启动、状态切换与动画加载；`desktopPet: false` 可完全关闭。动画处理脚本为 `tools/make_pet_animations.py`：从 `pet/assets/sheets/*.webp`（7 张上游透明精灵表）抽帧、统一裁切并缩放为 144 px 透明帧，生成 `pet/assets/states/*.png` 横向序列和 `states/manifest.json`，不改画角色。素材来源、作者署名与授权说明见 [`pet/assets/sheets/README.md`](pet/assets/sheets/README.md)。
 - 小人的状态**只读本地 `status.json`**，不会访问网络，也不会读取屏幕内容或键盘输入。
 
+## WorkBuddy 版语音助手（独立桥接）
+
+同一个「大肥鱼」语音助手也可以接到 **普通版 WorkBuddy**：`workbuddy/voice_bridge.py` 复用本项目已有的离线唤醒词/识别/「over」/「退下吧」打断/播报 helper、模型和桌面小人，把识别出的问题交给 **WorkBuddy 官方 CLI 的无头模式**（`codebuddy-lite-wb.mjs -p`），再按同一套“1–2 句口播摘要 + 完整回复”约定朗读第一段，完整回复保存到 `workbuddy/runtime/last_reply.txt`。默认关闭工具调用，不操作 WorkBuddy 桌面窗口、不模拟键鼠。
+
+使用前需要：在 DSH 中停用本语音插件（避免两边抢麦克风）；用 `workbuddy/login_cli.ps1` 完成一次 WorkBuddy 官方 CLI 的 `/login`；然后运行 `workbuddy/start_voice.ps1`。详见 [`workbuddy/README.md`](workbuddy/README.md)。当前已通过 13 项桥接单元测试和真实声学回环的 mock 后端冒烟（唤醒 → over → 朗读 → 退下）；真实 WorkBuddy 回复待 CLI 完成登录后再验。
+
 ## 安装与启用
 
 ### 环境要求
